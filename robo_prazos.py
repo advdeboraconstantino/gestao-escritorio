@@ -91,19 +91,47 @@ def _corpo(payload):
     return "\n".join(textos), "\n".join(htmls)
 
 
+def _executar(req, descricao=""):
+    """Executa uma chamada à API do Google respeitando o limite por minuto (espera e tenta de novo)."""
+    import time
+    from googleapiclient.errors import HttpError
+    espera = 2
+    for tentativa in range(7):
+        try:
+            return req.execute()
+        except HttpError as e:
+            status = getattr(e.resp, "status", 0)
+            limite = status in (429, 500, 503) or (status == 403 and "rateLimitExceeded" in str(e)
+                                                   or "Quota exceeded" in str(e))
+            if not limite or tentativa == 6:
+                raise
+            print("Gmail: limite de consultas atingido %s; aguardando %ss" % (descricao, espera))
+            time.sleep(espera)
+            espera = min(espera * 2, 60)
+
+
 def ler_emails(cred, desde: date):
+    import time
     from googleapiclient.discovery import build
     svc = build("gmail", "v1", credentials=cred, cache_discovery=False)
-    q = "from:(%s) after:%s" % (" OR ".join(REMETENTES), (desde - timedelta(days=1)).strftime("%Y/%m/%d"))
+    # recibos de protocolo das próprias petições não geram prazo e não precisam ser baixados
+    q = "from:(%s) after:%s -subject:(\"Protocolo Eletrônico\") -subject:(\"Petição Intermediária Protocolada\")" % (
+        " OR ".join(REMETENTES), (desde - timedelta(days=1)).strftime("%Y/%m/%d"))
     ids, tok = [], None
     while True:
-        r = svc.users().messages().list(userId="me", q=q, maxResults=100, pageToken=tok).execute()
+        r = _executar(svc.users().messages().list(userId="me", q=q, maxResults=100, pageToken=tok), "(lista)")
         ids += [m["id"] for m in r.get("messages", [])]
         tok = r.get("nextPageToken")
         if not tok:
             break
+    print("Gmail: %d e-mails a ler" % len(ids))
     for mid in ids:
-        m = svc.users().messages().get(userId="me", id=mid, format="full").execute()
+        time.sleep(0.15)  # ritmo seguro: no máximo cerca de 6 e-mails por segundo
+        try:
+            m = _executar(svc.users().messages().get(userId="me", id=mid, format="full"), "(e-mail %s)" % mid)
+        except Exception as e:  # um e-mail problemático não interrompe a leitura dos demais
+            print("Gmail: não foi possível ler o e-mail %s: %s" % (mid, str(e)[:200]))
+            continue
         hdr = {h["name"].lower(): h["value"] for h in m["payload"].get("headers", [])}
         rem = hdr.get("from", "").lower()
         texto, html = _corpo(m["payload"])
