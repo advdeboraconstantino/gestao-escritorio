@@ -3708,7 +3708,14 @@ async function analisarComIA(idx) {
 
 // ---- Busca no DJEN (todas as OABs monitoradas) ----
 async function buscarDJEN(silencioso) {
-  var oabs = window.OABS_MONITORADAS || [];
+  // uma consulta por OAB, mesmo que ela tenha sido cadastrada mais de uma vez
+  var _vistasOab = {};
+  var oabs = (window.OABS_MONITORADAS || []).filter(function(o) {
+    var k = String(o.numero || '').replace(/\D/g, '') + '/' + String(o.uf || '').toUpperCase();
+    if (_vistasOab[k]) return false;
+    _vistasOab[k] = true;
+    return true;
+  });
   var ini = getVal('dj-data-ini');
   var fim = getVal('dj-data-fim');
   if (!oabs.length) { if (!silencioso) toast('Cadastre ao menos uma OAB para monitorar', true); return; }
@@ -3733,6 +3740,14 @@ async function buscarDJEN(silencioso) {
       var data = await tentarFetchDJEN(url);
       console.log('DJEN resposta (' + oab.numero + '/' + oab.uf + '):', data);
       var items = data.items || data.result || data.data || [];
+      // Envia as publicações para a fila do Robô de Prazos, que lança tudo na aba Prazos
+      items.forEach(function(raw) {
+        try {
+          if (raw && raw.id && window._fbSaveDoc) {
+            window._fbSaveDoc('djen_fila', Object.assign({}, raw, { id: String(raw.id), filaEm: new Date().toISOString(), oabFila: oab.numero + '/' + oab.uf }));
+          }
+        } catch (eFila) { console.error('Fila DJEN:', eFila); }
+      });
       items.map(normalizarDJEN).forEach(function(it) {
         it.oabNumero = oab.numero; it.oabUf = oab.uf; it.oabNome = oab.nome || '';
         todosResultados.push(it);
@@ -3859,9 +3874,10 @@ function tentarAutoCheckDJEN() {
 function autoCheckDJEN() {
   try {
     var hoje = new Date().toISOString().split('T')[0];
-    var ultimo = localStorage.getItem('dj-auto-check-date');
-    if (ultimo === hoje) return;
-    localStorage.setItem('dj-auto-check-date', hoje);
+    // consulta automática a cada abertura do sistema, no máximo uma vez a cada 2 horas
+    var ultimo = Number(localStorage.getItem('dj-auto-check-ts') || 0);
+    if (Date.now() - ultimo < 2 * 60 * 60 * 1000) return;
+    localStorage.setItem('dj-auto-check-ts', String(Date.now()));
     var d = new Date(); d.setDate(d.getDate() - 3);
     setVal('dj-data-ini', d.toISOString().split('T')[0]);
     setVal('dj-data-fim', hoje);
