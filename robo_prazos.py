@@ -203,6 +203,12 @@ def processar(pubs, banco, cal, cal_svc=None, log=print):
     vistos_oab = {(p["numero"], p["disponibilizacao"]) for p in pubs if p["fonte"].startswith("OAB")}
     novos, ignorados, resumo = 0, 0, []
     ja = set()
+    # Mesma publicação já gravada por outra fonte (OAB x AASP têm textos diferentes e geram ids diferentes):
+    # conta quantos registros já existem por processo + disponibilização + tipo e não duplica.
+    from collections import Counter
+    ja_gravados = Counter((p.get("proc"), p.get("disponibilizacao"), p.get("tipoprazo"))
+                          for p in existentes.values() if p.get("origem") == "robo")
+    usados = Counter()
     for pub in pubs:
         if pub["fonte"] == "AASP" and (pub["numero"], pub["disponibilizacao"]) in vistos_oab:
             continue
@@ -244,6 +250,11 @@ def processar(pubs, banco, cal, cal_svc=None, log=print):
             "criadoEm": datetime.now(FUSO).isoformat(timespec="seconds"),
         }
         if pid in existentes:
+            ignorados += 1
+            continue
+        trio = (pub["numero"], pub["disponibilizacao"].isoformat(), cls["tipoprazo"])
+        if usados[trio] < ja_gravados[trio]:  # já lançada a partir da outra fonte
+            usados[trio] += 1
             ignorados += 1
             continue
         novos += 1
