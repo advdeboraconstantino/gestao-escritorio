@@ -13,6 +13,10 @@ MESES = {"JANEIRO": 1, "FEVEREIRO": 2, "MARCO": 3, "ABRIL": 4, "MAIO": 5, "JUNHO
          "AGOSTO": 8, "SETEMBRO": 9, "OUTUBRO": 10, "NOVEMBRO": 11, "DEZEMBRO": 12}
 
 
+PRAZO_DUVIDA = 5
+OBS_DUVIDA = "Prazo incerto: aplicados 5 dias úteis por cautela. Conferir na íntegra e ajustar a data, se for o caso."
+
+
 def norm(s: str) -> str:
     return unicodedata.normalize("NFKD", s or "").encode("ascii", "ignore").decode().upper()
 
@@ -34,7 +38,8 @@ def _data_sessao(t):
     m = re.search(r"INICIO EM (\d{1,2}) DE ([A-Z]+) DE (\d{4})", t)
     if m and m.group(2) in MESES:
         return date(int(m.group(3)), MESES[m.group(2)], int(m.group(1)))
-    m = re.search(r"REALIZADA (?:DE|EM):?\s*(\d{2})/(\d{2})/(\d{4})", t)
+    m = re.search(r"REALIZAR-SE(?:-A)? NO DIA (\d{2})/(\d{2})/(\d{4})", t) or \
+        re.search(r"REALIZADA (?:DE|EM):?\s*(\d{2})/(\d{2})/(\d{4})", t)
     if m:
         return date(int(m.group(3)), int(m.group(2)), int(m.group(1)))
     return None
@@ -46,6 +51,44 @@ def _r(tipo, acao, dias=None, uteis=True, obs="", ciencia=False, sessao=None):
 
 
 def classificar(pub: dict) -> dict:
+    if pub.get("movimento") is not None:
+        return classificar_movimento(pub)
+    r = _classificar_publicacao(pub)
+    # texto cortado (AASP) que resultou em "Ciência": na dúvida, 5 dias
+    if pub.get("truncado") and r["tipoprazo"] == "Ciência" and not r.get("dataSessao"):
+        r = _r("Manifestação", "Texto da publicação veio cortado. Ler a íntegra no e-SAJ e verificar a providência.",
+               PRAZO_DUVIDA, obs=OBS_DUVIDA)
+    return r
+
+
+SEM_PRAZO_MOV = r"CONCLUSOS|REMETIDOS OS AUTOS|REMESSA|RECEBIDOS OS AUTOS|JUNTADA DE (CERTIDAO|PETICAO|AR|MANDADO)|" \
+                r"AUTUAD|DISTRIBUID|REDISTRIBU|DECORRIDO (O )?PRAZO|DECURSO DE PRAZO|ARQUIVAD|BAIXA DEFINITIVA|" \
+                r"TRANSITAD|EXPEDICAO DE CERTIDAO|ATO ORDINATORIO PRATICADO|ALTERAD|RETIFICAD|CONFIRMADA A CITACAO"
+
+
+def classificar_movimento(pub: dict) -> dict:
+    """Avisos de movimentação (eproc, PJe push e outros e-mails de tribunais)."""
+    mov = norm(pub.get("movimento", ""))
+    fonte = pub.get("fonte", "")
+    autor = pub.get("lado", "AUTOR") in ("AUTOR", "EXEQUENTE", "REQUERENTE", "IMPETRANTE")
+    if "CITACAO" in mov and autor and "INTIMACAO" not in mov:
+        return _r("Ciência", "Citação da parte contrária registrada no processo. Aguardar a resposta.", ciencia=True,
+                  obs="Aviso de movimentação (%s)." % fonte)
+    if "INTIMACAO" in mov or "CITACAO" in mov or "PRAZO" in mov and "DECORRIDO" not in mov:
+        obs = OBS_DUVIDA
+        if "EPROC" in norm(fonte):
+            obs += " Abrir a intimação no eproc: a ciência é automática após 10 dias corridos (Lei 11.419/06, art. 5º, §3º)."
+        return _r("Manifestação", "Intimação/ato com prazo no sistema do tribunal. Abrir o ato, identificar a providência "
+                  "e ajustar o prazo.", PRAZO_DUVIDA, obs=obs)
+    if mov and re.search(SEM_PRAZO_MOV, mov) and not re.search(r"SENTENCA|DECISAO|DESPACHO|ACORDAO|AUDIENCIA|PAUTA|"
+                                                                r"DOCUMENTO ANEXADO|PUBLICAD|DISPONIBILIZAD", mov):
+        return _r("Ciência", "Movimentação processual sem prazo aparente: %s." % pub.get("movimento", "")[:200],
+                  ciencia=True, obs="Aviso de movimentação (%s)." % fonte)
+    return _r("Manifestação", "Movimentação que pode gerar prazo: %s. Conferir no processo." % pub.get("movimento", "")[:200],
+              PRAZO_DUVIDA, obs=OBS_DUVIDA)
+
+
+def _classificar_publicacao(pub: dict) -> dict:
     t = norm(pub.get("texto", ""))
     jz = _juizado(pub, t)
     n, uteis = _dias_explicitos(t)
@@ -58,6 +101,17 @@ def classificar(pub: dict) -> dict:
                   "até 48 horas antes do início da sessão (Res. CNJ 591/24 e NSCGJ, art. 714).",
                   obs="Sessão inicia em " + (s.strftime("%d/%m/%Y") if s else "data não identificada"),
                   sessao=s)
+
+    # 1b. Pauta de sessão presencial ou híbrida (ex.: TRT): inscrição para sustentação oral até a véspera
+    if "PAUTA DE JULGAMENTO" in t or "INTIMACAO DE PAUTA" in t:
+        s = _data_sessao(t)
+        if s:
+            return _r("Pauta de julgamento",
+                      "Processo incluído em pauta. Avaliar inscrição para sustentação oral (até a véspera, conforme o "
+                      "regimento do tribunal) e apresentação de memoriais.",
+                      obs="Sessão em " + s.strftime("%d/%m/%Y"), sessao=s)
+        return _r("Pauta de julgamento", "Processo incluído em pauta. Verificar a data da sessão.", PRAZO_DUVIDA,
+                  obs=OBS_DUVIDA)
 
     # 2. Distribuição / entrada de recurso
     if "FICAM AS PARTES INTIMADAS ACERCA DA DISTRIBUICAO" in t or t.startswith("PROCESSO ENTRADO EM") \
@@ -108,6 +162,15 @@ def classificar(pub: dict) -> dict:
                       "ou embargos de declaração (5 dias úteis). Se favorável, aguardar recurso da parte contrária.", 10)
         return _r("Recurso", "Analisar sentença: apelação (15 dias úteis) ou embargos de declaração (5 dias úteis). "
                   "Se favorável, aguardar recurso da parte contrária.", 15)
+
+    # 7a. Sentença terminativa ou extintiva (indeferimento da inicial, extinção do processo ou da execução)
+    if re.search(r"INDEFIRO A PETICAO INICIAL|EXTINGO O PROCESSO|JULGO EXTINT[AO]|EXTINGO O FEITO|"
+                 r"HOMOLOGO (O|POR SENTENCA O) ACORDO|SENTENCA REGISTRADA", t):
+        if jz:
+            return _r("Recurso", "Sentença de extinção/homologação. Avaliar recurso inominado (10 dias úteis) ou "
+                      "embargos de declaração (5 dias úteis); se favorável, apenas acompanhar o trânsito em julgado.", 10)
+        return _r("Recurso", "Sentença de extinção/homologação. Avaliar apelação (15 dias úteis) ou embargos de "
+                  "declaração (5 dias úteis); se favorável, apenas acompanhar o trânsito em julgado.", 15)
 
     # 7b. Despacho inicial de citação (prazo é da parte contrária), salvo se também houver ordem ao autor
     if re.search(r"CITE-SE", t) and not re.search(r"(EMENDAR|REGULARIZ|JUNTAR|COMPROVAR|SOB PENA DE INDEFERIMENTO)", t):
@@ -161,4 +224,5 @@ def classificar(pub: dict) -> dict:
         return _r("Manifestação", "Manifestar-se nos autos conforme determinado.", 5,
                   obs="Despacho sem prazo expresso: aplicado 5 dias úteis (CPC, art. 218, §3º).")
 
-    return _r("Ciência", "Ciência da publicação. Nenhum prazo identificado automaticamente.", ciencia=True)
+    return _r("Manifestação", "Prazo não identificado com segurança. Ler a publicação e verificar a providência cabível.",
+              PRAZO_DUVIDA, obs=OBS_DUVIDA)
