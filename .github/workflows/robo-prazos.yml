@@ -4,6 +4,7 @@ on:
   schedule:
     - cron: "30 9 * * *"   # todos os dias às 06h30 (Brasília)
     - cron: "30 15 * * 1-5" # dias úteis às 12h30: publicações tardias e sincronização da agenda
+    - cron: "15 10-23/2 * * *" # reforço a cada 2 horas (07h15 a 20h15): o GitHub costuma atrasar horários agendados
   workflow_dispatch:
     inputs:
       desde:
