@@ -31,7 +31,7 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from calendario import Calendario  # noqa: E402
 from classificador import classificar, norm  # noqa: E402
-from publicacoes import buscar_djen, parse_email  # noqa: E402
+from publicacoes import buscar_djen, djen_para_pub, parse_email  # noqa: E402
 
 REMETENTES = ["oabsp@recortedigital.adv.br", "intimacoes@info.aasp.org.br", "notificacoes@juridiq.com.br", "jus.br"]
 # ordem de preferência quando a mesma publicação chega por mais de uma fonte (texto mais completo primeiro)
@@ -83,7 +83,17 @@ def _corpo(payload):
         mt = p.get("mimeType", "")
         data = p.get("body", {}).get("data")
         if data:
-            s = base64.urlsafe_b64decode(data + "==").decode("utf-8", "replace")
+            cab = {h["name"].lower(): h["value"] for h in p.get("headers", [])}
+            m_cs = re.search(r'charset="?([\w\-]+)', cab.get("content-type", ""), re.I)
+            cs = (m_cs.group(1) if m_cs else "utf-8").lower()
+            bruto = base64.urlsafe_b64decode(data + "==")
+            try:
+                s = bruto.decode(cs)
+            except (LookupError, UnicodeDecodeError):
+                try:
+                    s = bruto.decode("utf-8")
+                except UnicodeDecodeError:
+                    s = bruto.decode("latin-1")  # tribunais que enviam em ISO-8859-1 sem declarar
             (textos if mt == "text/plain" else htmls if mt == "text/html" else textos).append(s)
         for c in p.get("parts", []) or []:
             walk(c)
@@ -184,6 +194,11 @@ class Banco:
         if self.dry or not self.db:
             return
         self.db.collection(col).document(doc_id).set(obj, merge=merge)
+
+    def delete(self, col, doc_id):
+        if self.dry or not self.db:
+            return
+        self.db.collection(col).document(doc_id).delete()
 
 
 # ---------------------------------------------------------------- Atribuição
@@ -424,6 +439,18 @@ def main():
         djen_qtd = len(djen_pubs)
         pubs += djen_pubs
     pubs = [p for p in pubs if p.get("disponibilizacao") and p["disponibilizacao"] >= desde - timedelta(days=1)]
+    # fila do DJEN: publicações que o próprio sistema consultou no navegador (acesso pelo Brasil)
+    fila = [] if a.json_local else banco.todos("djen_fila")
+    for item in fila:
+        try:
+            p = djen_para_pub(item)
+            if p:
+                pubs.append(p)
+        except Exception as e:
+            print("DJEN (fila): item %s ignorado: %s" % (item.get("id"), e))
+    djen_qtd += len(fila)
+    if fila:
+        djen_status = djen_status if djen_status == "ok" else "ok (pelo sistema)"
 
     cal_svc = None
     if cred and os.environ.get("AGENDA_ATIVA", "1") == "1" and not a.dry_run:
@@ -432,6 +459,11 @@ def main():
 
     novos, ign, resumo = processar(pubs, banco, cal, cal_svc)
     sinc = sincronizar_agenda(banco, cal_svc) if cal_svc else 0
+    for item in fila:  # itens já processados saem da fila
+        try:
+            banco.delete("djen_fila", str(item["id"]))
+        except Exception as e:
+            print("DJEN (fila): não foi possível remover %s: %s" % (item.get("id"), e))
     if not a.json_local and not a.dry_run:
         try:
             limite = (hoje() - timedelta(days=45)).isoformat()
