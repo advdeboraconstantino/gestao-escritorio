@@ -75,7 +75,44 @@ def _cabecalho(texto: str, numero: str):
 
 
 def parse_oab(texto: str, msg_id: str = ""):
-    t = _flat(texto)
+    # Layout novo do Recorte Digital (desde 18/11/2026): "PUBLICAÇÃO 1 / 15"
+    if re.search(r"(?i)PUBLICA[ÇC][ÃA]O\s+\d+\s*/\s*\d+", texto):
+        return _parse_oab_novo(texto.replace("\xa0", " "), msg_id)
+    return _parse_oab_antigo(_flat(texto), msg_id)
+
+
+def _parse_oab_novo(t: str, msg_id: str = ""):
+    blocos = re.split(r"(?i)PUBLICA[ÇC][ÃA]O\s+\d+\s*/\s*\d+", t)
+    out = []
+    for b in blocos[1:]:
+        b = re.split(r"(?i)Total de Publica[çc][õo]es", b)[0]
+        md = re.search(r"(?i)Data da Disponibiliza[çc][ãa]o:\s*" + RX_DATA, b)
+        mp = re.search(r"(?i)Data da Publica[çc][ãa]o:\s*" + RX_DATA, b)
+        mn = re.search(r"(?i)Processo:\s*\|?\s*" + RX_CNJ.pattern, b) or RX_CNJ.search(b)
+        if not (md and mn):
+            continue
+        num = mn.group(1)
+        mf = re.search(r"(?i)Fonte:\s*([^\n|]+)", b)
+        orgao = ""
+        if mf:
+            orgao = re.sub(r"^Tribunal de Justi[çc]a de S[ãa]o Paulo\s*-\s*(DJEN\s*-\s*)?", "", mf.group(1).strip())
+        # corpo: a partir de "PROCESSO: <número> - CLASSE", descartando essa linha de cabeçalho
+        corpo = b
+        i = b.find("PROCESSO: " + num)
+        if i >= 0:
+            corpo = re.sub(r"^PROCESSO:[^\n]*\n", "", b[i:], count=1)
+        corpo = re.split(r"POLO ATIVO:|POLO PASSIVO:|Acesso ao documento:", corpo)[0]
+        corpo = corpo.replace("|", " ")
+        corpo = _flat(corpo)
+        classe, assunto, cliente = _cabecalho(corpo, num)
+        out.append(dict(fonte="OAB/SP Recorte Digital", emailId=msg_id, numero=num,
+                        disponibilizacao=_data(md.group(1)), publicacao=_data(mp.group(1)) if mp else None,
+                        orgao=orgao[:160], texto=corpo[:6000], truncado=False,
+                        classe=classe, assunto=assunto, cliente=cliente))
+    return out
+
+
+def _parse_oab_antigo(t: str, msg_id: str = ""):
     blocos = re.split(r"\|?\s*Publica[çc][ãa]o:\s*\d+\s*\.\s*\|?", t)
     out = []
     for b in blocos[1:]:
