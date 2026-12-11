@@ -293,7 +293,7 @@ def buscar_djen(oabs, inicio: date, fim: date, log=print):
                                         "dataDisponibilizacaoFim": fim.isoformat(),
                                         "itensPorPagina": 100, "pagina": pagina})
             dados = None
-            for tentativa in range(4):
+            for tentativa in range(2):
                 try:
                     req = urllib.request.Request(DJEN_URL + "?" + q, headers={
                         "Accept": "application/json", "User-Agent": "Mozilla/5.0 (robo-prazos escritorio)"})
