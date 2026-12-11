@@ -31,9 +31,13 @@ from datetime import date, datetime, timedelta, timezone
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from calendario import Calendario  # noqa: E402
 from classificador import classificar, norm  # noqa: E402
-from publicacoes import parse_email  # noqa: E402
+from publicacoes import buscar_djen, parse_email  # noqa: E402
 
-REMETENTES = ["oabsp@recortedigital.adv.br", "intimacoes@info.aasp.org.br"]
+REMETENTES = ["oabsp@recortedigital.adv.br", "intimacoes@info.aasp.org.br", "notificacoes@juridiq.com.br", "jus.br"]
+# ordem de preferência quando a mesma publicação chega por mais de uma fonte (texto mais completo primeiro)
+PRIORIDADE = {"DJEN": 0, "OAB": 1, "Juridiq": 2, "AASP": 3}
+FONTES_PUBLICACAO = ("DJEN", "OAB", "Juridiq", "AASP")
+OAB_PADRAO = {"numero": "378037", "uf": "SP"}
 FUSO = timezone(timedelta(hours=-3))
 
 REGRAS_PADRAO = [
@@ -51,6 +55,10 @@ def hoje():
 
 
 def chave(pub, cls):
+    if pub.get("movimento") is not None:  # avisos de movimentação: um registro por processo + evento
+        base = "|".join(["mov", pub["fonte"], pub["numero"], str(pub.get("evento", "")),
+                         norm(pub.get("movimento", ""))[:120], pub["disponibilizacao"].isoformat()])
+        return hashlib.sha1(base.encode()).hexdigest()[:20]
     base = "|".join([pub["numero"], pub["disponibilizacao"].isoformat(), cls["tipoprazo"],
                      str(cls.get("dataSessao") or ""), norm(pub["texto"])[:160] if cls["tipoprazo"] != "Julgamento virtual" else ""])
     return hashlib.sha1(base.encode()).hexdigest()[:20]
@@ -99,9 +107,10 @@ def ler_emails(cred, desde: date):
         hdr = {h["name"].lower(): h["value"] for h in m["payload"].get("headers", [])}
         rem = hdr.get("from", "").lower()
         texto, html = _corpo(m["payload"])
-        # OAB: o HTML preserva a tabela; AASP: o texto simples é mais limpo
-        corpo = (html or texto) if "recortedigital" in rem else (texto or html)
-        yield mid, rem, corpo
+        # AASP: o texto simples é mais limpo; demais (OAB, Juridiq, tribunais): o HTML preserva a estrutura
+        corpo = (texto or html) if "aasp" in rem else (html or texto)
+        quando = datetime.fromtimestamp(int(m.get("internalDate", "0")) / 1000, FUSO).date()
+        yield mid, rem, corpo, hdr.get("subject", ""), quando
 
 
 # ---------------------------------------------------------------- Firestore
@@ -198,20 +207,25 @@ def processar(pubs, banco, cal, cal_svc=None, log=print):
                                 "email": p.get("responsavelEmail", "")}
     por_proc = {re.sub(r"\D", "", c.get("numproc", "")): c.get("nome", "") for c in clientes if c.get("numproc")}
 
-    # OAB primeiro; AASP só entra se a mesma publicação não veio pela OAB
-    pubs.sort(key=lambda p: 0 if p["fonte"].startswith("OAB") else 1)
-    vistos_oab = {(p["numero"], p["disponibilizacao"]) for p in pubs if p["fonte"].startswith("OAB")}
+    def prio(p):
+        return next((v for k, v in PRIORIDADE.items() if p["fonte"].startswith(k)), 9)
+    pubs.sort(key=prio)
     novos, ignorados, resumo = 0, 0, []
     ja = set()
-    # Mesma publicação já gravada por outra fonte (OAB x AASP têm textos diferentes e geram ids diferentes):
-    # conta quantos registros já existem por processo + disponibilização + tipo e não duplica.
-    from collections import Counter
-    ja_gravados = Counter((p.get("proc"), p.get("disponibilizacao"), p.get("tipoprazo"))
-                          for p in existentes.values() if p.get("origem") == "robo")
-    usados = Counter()
+    # Mesma publicação recebida por mais de uma fonte (OAB, Juridiq, AASP): os textos diferem e geram ids
+    # diferentes. Conta quantas publicações já existem por processo + data de publicação e, para cada fonte,
+    # só lança as que excederem esse número.
+    from collections import Counter, defaultdict
+    gravadas = Counter((p.get("proc"), p.get("pubdata")) for p in existentes.values()
+                       if p.get("origem") == "robo" and str(p.get("fonte", "")).startswith(FONTES_PUBLICACAO))
+    vistas = defaultdict(Counter)
+    # registros já lançados como "Ciência" (sem vencimento) que podem ser corrigidos por uma fonte mais completa
+    sem_prazo = defaultdict(list)
+    for p in existentes.values():
+        if p.get("origem") == "robo" and not p.get("datafinal") and not p.get("cumprido"):
+            sem_prazo[(p.get("proc"), p.get("pubdata"))].append(p["id"])
     for pub in pubs:
-        if pub["fonte"] == "AASP" and (pub["numero"], pub["disponibilizacao"]) in vistos_oab:
-            continue
+        e_publicacao = pub.get("movimento") is None
         cls = classificar(pub)
         k = chave(pub, cls)
         if k in ja:
@@ -244,17 +258,31 @@ def processar(pubs, banco, cal, cal_svc=None, log=print):
             "acao": cls["acao"], "ciencia": bool(cls.get("ciencia")),
             "dataSessao": cls["dataSessao"].isoformat() if cls.get("dataSessao") else "",
             "orgao": pub.get("orgao", ""), "assunto": pub.get("assunto", ""), "classe": pub.get("classe", ""),
+            "djenId": pub.get("djenId", ""),
             "textoIntegral": pub["texto"],
             "responsavelId": resp.get("id", ""), "responsavelNome": resp.get("nome", ""),
             "responsavelEmail": resp.get("email", ""), "responsavelManual": False,
             "criadoEm": datetime.now(FUSO).isoformat(timespec="seconds"),
         }
-        if pid in existentes:
-            ignorados += 1
-            continue
-        trio = (pub["numero"], pub["disponibilizacao"].isoformat(), cls["tipoprazo"])
-        if usados[trio] < ja_gravados[trio]:  # já lançada a partir da outra fonte
-            usados[trio] += 1
+        if e_publicacao:
+            par = (pub["numero"], publicacao.isoformat())
+            fonte_base = next((k for k in FONTES_PUBLICACAO if pub["fonte"].startswith(k)), pub["fonte"])
+            vistas[fonte_base][par] += 1
+            if pid in existentes:
+                ignorados += 1
+                continue
+            if vistas[fonte_base][par] <= gravadas[par]:  # já lançada a partir de outra fonte
+                if venc and sem_prazo[par]:
+                    # a outra fonte registrou sem prazo, mas este texto identifica um prazo: corrige o registro
+                    pid = sem_prazo[par].pop(0)
+                    prazo["id"] = pid
+                    prazo["obs"] = "; ".join(x for x in ["Prazo corrigido com texto do %s" % pub["fonte"], prazo["obs"]] if x)
+                else:
+                    ignorados += 1
+                    continue
+            else:
+                gravadas[par] += 1
+        elif pid in existentes:
             ignorados += 1
             continue
         novos += 1
@@ -326,14 +354,28 @@ def main():
         for f in a.json_local:
             d = json.load(open(f))
             emails += 1
-            pubs += parse_email(d.get("sender", ""), d.get("plaintextBody", ""), d.get("id", ""))
+            pubs += parse_email(d.get("sender", ""), d.get("htmlBody") or d.get("plaintextBody", ""), d.get("id", ""),
+                                d.get("subject", ""), date.fromisoformat(d["date"][:10]) if d.get("date") else hoje())
         cred = None
     else:
         cred = gmail_service()
-        for mid, rem, corpo in ler_emails(cred, desde):
+        for mid, rem, corpo, assunto, quando in ler_emails(cred, desde):
             emails += 1
-            pubs += parse_email(rem, corpo, mid)
-    pubs = [p for p in pubs if p["disponibilizacao"] >= desde - timedelta(days=1)]
+            try:
+                pubs += parse_email(rem, corpo, mid, assunto, quando)
+            except Exception as e:  # um e-mail com formato inesperado não pode travar os demais
+                print("Falha ao ler e-mail %s (%s): %s" % (mid, rem, e))
+    # DJEN: tudo o que foi disponibilizado para as OABs monitoradas (sempre inclui a 378.037/SP)
+    djen_status, djen_qtd = "desativado", 0
+    if not a.json_local and os.environ.get("DJEN_ATIVO", "1") == "1":
+        oabs = [{"numero": re.sub(r"\D", "", str(o.get("numero", ""))), "uf": str(o.get("uf", "SP")).upper()}
+                for o in banco.todos("oabs_monitoradas") if o.get("numero") and o.get("ativo", True) is not False]
+        if not any(o["numero"] == OAB_PADRAO["numero"] and o["uf"] == OAB_PADRAO["uf"] for o in oabs):
+            oabs.append(dict(OAB_PADRAO))
+        djen_pubs, djen_status, falhas = buscar_djen(oabs, desde - timedelta(days=1), hoje())
+        djen_qtd = len(djen_pubs)
+        pubs += djen_pubs
+    pubs = [p for p in pubs if p.get("disponibilizacao") and p["disponibilizacao"] >= desde - timedelta(days=1)]
 
     cal_svc = None
     if cred and os.environ.get("AGENDA_ATIVA", "1") == "1" and not a.dry_run:
@@ -346,9 +388,10 @@ def main():
     banco.set("robo_execucoes", exec_id, {
         "quando": datetime.now(FUSO).isoformat(timespec="seconds"), "desde": desde.isoformat(),
         "emailsLidos": emails, "publicacoes": len(pubs), "novosPrazos": novos, "jaExistentes": ign,
+        "djenStatus": djen_status, "djenPublicacoes": djen_qtd,
         "agendaSincronizados": sinc, "dryRun": a.dry_run})
-    print("E-mails lidos: %d | publicações: %d | novos registros: %d | já existentes: %d | agenda sincronizada: %d"
-          % (emails, len(pubs), novos, ign, sinc))
+    print("E-mails lidos: %d | DJEN: %s (%d) | publicações: %d | novos registros: %d | já existentes: %d | agenda sincronizada: %d"
+          % (emails, djen_status, djen_qtd, len(pubs), novos, ign, sinc))
     if a.saida:
         json.dump(resumo, open(a.saida, "w"), ensure_ascii=False, indent=1, default=str)
 
