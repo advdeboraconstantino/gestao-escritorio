@@ -91,6 +91,9 @@ def _corpo(payload):
     return "\n".join(textos), "\n".join(htmls)
 
 
+RITMO = {"pausa": 0.15}  # pausa entre e-mails; aumenta sozinha se o Gmail reclamar do volume
+
+
 def _executar(req, descricao=""):
     """Executa uma chamada à API do Google respeitando o limite por minuto (espera e tenta de novo)."""
     import time
@@ -105,13 +108,19 @@ def _executar(req, descricao=""):
                                                    or "Quota exceeded" in str(e))
             if not limite or tentativa == 6:
                 raise
-            print("Gmail: limite de consultas atingido %s; aguardando %ss" % (descricao, espera))
+            RITMO["pausa"] = min(max(RITMO["pausa"] * 2, 1.0), 3.0)
+            print("Gmail: limite de consultas atingido %s; aguardando %ss (novo ritmo: 1 e-mail a cada %.1fs)"
+                  % (descricao, espera, RITMO["pausa"]))
             time.sleep(espera)
-            espera = min(espera * 2, 60)
+            espera = min(espera * 2, 30)
 
 
-def ler_emails(cred, desde: date):
+def ler_emails(cred, desde: date, pular=None, lidos=None, limite_seg=13 * 60):
+    """Lê os e-mails das fontes. Pula os já processados (pular) e anota em `lidos` os que conseguiu ler.
+    Para de baixar ao atingir o limite de tempo; o restante fica para a execução seguinte."""
     import time
+    inicio = time.time()
+    pular = pular or set()
     from googleapiclient.discovery import build
     svc = build("gmail", "v1", credentials=cred, cache_discovery=False)
     # recibos de protocolo das próprias petições não geram prazo e não precisam ser baixados
@@ -124,9 +133,14 @@ def ler_emails(cred, desde: date):
         tok = r.get("nextPageToken")
         if not tok:
             break
-    print("Gmail: %d e-mails a ler" % len(ids))
-    for mid in ids:
-        time.sleep(0.15)  # ritmo seguro: no máximo cerca de 6 e-mails por segundo
+    novos_ids = [i for i in ids if i not in pular]
+    print("Gmail: %d e-mails encontrados, %d novos a ler" % (len(ids), len(novos_ids)))
+    for n, mid in enumerate(novos_ids):
+        if time.time() - inicio > limite_seg:
+            print("Gmail: limite de tempo; %d e-mails ficam para a próxima execução" % (len(novos_ids) - n))
+            RITMO["pendentes"] = len(novos_ids) - n
+            break
+        time.sleep(RITMO["pausa"])
         try:
             m = _executar(svc.users().messages().get(userId="me", id=mid, format="full"), "(e-mail %s)" % mid)
         except Exception as e:  # um e-mail problemático não interrompe a leitura dos demais
@@ -138,6 +152,8 @@ def ler_emails(cred, desde: date):
         # AASP: o texto simples é mais limpo; demais (OAB, Juridiq, tribunais): o HTML preserva a estrutura
         corpo = (texto or html) if "aasp" in rem else (html or texto)
         quando = datetime.fromtimestamp(int(m.get("internalDate", "0")) / 1000, FUSO).date()
+        if lidos is not None:
+            lidos[mid] = quando.isoformat()
         yield mid, rem, corpo, hdr.get("subject", ""), quando
 
 
@@ -387,7 +403,11 @@ def main():
         cred = None
     else:
         cred = gmail_service()
-        for mid, rem, corpo, assunto, quando in ler_emails(cred, desde):
+        # e-mails já processados em execuções anteriores não são baixados de novo; uma carga grande (--desde)
+        # avança em etapas: cada execução continua de onde a anterior parou
+        cache = (banco.get("config", "emails_lidos") or {}).get("ids", {})
+        lidos_agora = {}
+        for mid, rem, corpo, assunto, quando in ler_emails(cred, desde, set(cache), lidos_agora):
             emails += 1
             try:
                 pubs += parse_email(rem, corpo, mid, assunto, quando)
@@ -412,11 +432,19 @@ def main():
 
     novos, ign, resumo = processar(pubs, banco, cal, cal_svc)
     sinc = sincronizar_agenda(banco, cal_svc) if cal_svc else 0
+    if not a.json_local and not a.dry_run:
+        try:
+            limite = (hoje() - timedelta(days=45)).isoformat()
+            base = (banco.get("config", "emails_lidos") or {}).get("ids", {})
+            base.update(lidos_agora)
+            banco.set("config", "emails_lidos", {"ids": {k: v for k, v in base.items() if v >= limite}})
+        except Exception as e:
+            print("Não foi possível atualizar a lista de e-mails lidos: %s" % e)
     exec_id = datetime.now(FUSO).strftime("%Y%m%d-%H%M%S")
     banco.set("robo_execucoes", exec_id, {
         "quando": datetime.now(FUSO).isoformat(timespec="seconds"), "desde": desde.isoformat(),
         "emailsLidos": emails, "publicacoes": len(pubs), "novosPrazos": novos, "jaExistentes": ign,
-        "djenStatus": djen_status, "djenPublicacoes": djen_qtd,
+        "djenStatus": djen_status, "djenPublicacoes": djen_qtd, "emailsPendentes": RITMO.get("pendentes", 0),
         "agendaSincronizados": sinc, "dryRun": a.dry_run})
     print("E-mails lidos: %d | DJEN: %s (%d) | publicações: %d | novos registros: %d | já existentes: %d | agenda sincronizada: %d"
           % (emails, djen_status, djen_qtd, len(pubs), novos, ign, sinc))
