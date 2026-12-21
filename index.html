@@ -1700,6 +1700,25 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
       <label>Ano</label>
       <select class="sel" id="rel-ano"></select>
     </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <label>Conta</label>
+      <select class="sel" id="rel-conta" onchange="renderRelatorios()">
+        <option value="">Todas</option>
+        <option value="asaas">Asaas</option>
+        <option value="santander">Santander</option>
+        <option value="nd">Não informada</option>
+      </select>
+    </div>
+    <div style="display:flex;align-items:center;gap:6px;">
+      <label>Forma</label>
+      <select class="sel" id="rel-forma" onchange="renderRelatorios()">
+        <option value="">Todas</option>
+        <option value="pix">Pix</option>
+        <option value="boleto">Boleto</option>
+        <option value="cartao">Cartão de crédito</option>
+        <option value="nd">Não informada</option>
+      </select>
+    </div>
     <button class="btn-v" onclick="renderRelatorios()" style="padding:8px 18px;">🔍 Filtrar</button>
     <button class="btn-o" onclick="exportRelCSV()">⬇ Exportar</button>
   </div>
@@ -1741,7 +1760,7 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
   <div class="rel-sec">
     <div class="rel-sec-tit">💳 Taxas Administrativas Recebidas</div>
     <div class="tbl-box"><div class="tbl-sc"><table>
-      <thead><tr><th>Cliente</th><th>Tipo</th><th>Valor Total Taxa</th><th>Modalidade</th><th>Parcela / Data Pgto</th><th>Valor Pago</th><th>Comissão Devida</th></tr></thead>
+      <thead><tr><th>Cliente</th><th>Tipo</th><th>Valor Total Taxa</th><th>Modalidade</th><th>Forma / Conta</th><th>Parcela / Data Pgto</th><th>Valor Pago</th><th>Comissão Devida</th></tr></thead>
       <tbody id="rel-tbody-taxas"></tbody>
     </table></div></div>
   </div>
@@ -1750,8 +1769,17 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
   <div class="rel-sec">
     <div class="rel-sec-tit">⚖️ Honorários Iniciais Recebidos</div>
     <div class="tbl-box"><div class="tbl-sc"><table>
-      <thead><tr><th>Cliente</th><th>Tipo</th><th>Valor Total Hon.</th><th>Modalidade</th><th>Parcela / Data Pgto</th><th>Valor Pago</th><th>Comissão Devida</th></tr></thead>
+      <thead><tr><th>Cliente</th><th>Tipo</th><th>Valor Total Hon.</th><th>Modalidade</th><th>Forma / Conta</th><th>Parcela / Data Pgto</th><th>Valor Pago</th><th>Comissão Devida</th></tr></thead>
       <tbody id="rel-tbody-hon"></tbody>
+    </table></div></div>
+  </div>
+
+  <!-- RECEBIMENTOS POR CONTA E FORMA -->
+  <div class="rel-sec">
+    <div class="rel-sec-tit">🏦 Recebimentos por Conta e Forma de Pagamento</div>
+    <div class="tbl-box"><div class="tbl-sc"><table>
+      <thead><tr><th>Conta</th><th>Pix</th><th>Boleto</th><th>Cartão de crédito</th><th>Não informada</th><th>Total</th></tr></thead>
+      <tbody id="rel-tbody-contas"></tbody>
     </table></div></div>
   </div>
 
@@ -1881,6 +1909,23 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
             </select>
           </div>
         </div>
+        <div class="gr gr2">
+          <div class="fg"><label class="fl">Forma de Pagamento</label>
+            <select class="fi" id="f-taxa-forma">
+              <option value="">Não informada</option>
+              <option value="pix">Pix</option>
+              <option value="boleto">Boleto</option>
+              <option value="cartao">Cartão de crédito</option>
+            </select>
+          </div>
+          <div class="fg"><label class="fl">Conta de Recebimento</label>
+            <select class="fi" id="f-taxa-conta">
+              <option value="">Não informada</option>
+              <option value="asaas">Asaas</option>
+              <option value="santander">Santander</option>
+            </select>
+          </div>
+        </div>
         <div class="fg" style="margin-bottom:10px;"><label class="fl">Momento da Cobrança</label>
           <select class="fi" id="f-taxa-cob">
             <option value="">Cobrança normal (conforme modalidade e vencimentos)</option>
@@ -1917,6 +1962,23 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
             <select class="fi" id="f-hon-sit" onchange="calcComissao()">
               <option value="nao">Não pago</option>
               <option value="sim">Pago</option>
+            </select>
+          </div>
+        </div>
+        <div class="gr gr2">
+          <div class="fg"><label class="fl">Forma de Pagamento</label>
+            <select class="fi" id="f-hon-forma">
+              <option value="">Não informada</option>
+              <option value="pix">Pix</option>
+              <option value="boleto">Boleto</option>
+              <option value="cartao">Cartão de crédito</option>
+            </select>
+          </div>
+          <div class="fg"><label class="fl">Conta de Recebimento</label>
+            <select class="fi" id="f-hon-conta">
+              <option value="">Não informada</option>
+              <option value="asaas">Asaas</option>
+              <option value="santander">Santander</option>
             </select>
           </div>
         </div>
@@ -2262,6 +2324,8 @@ function abrirModal(id) {
       setVal('f-taxa-mod', c.taxa.mod || 'avista');
       setVal('f-taxa-sit', c.taxa.pago ? 'sim' : 'nao');
       setVal('f-taxa-cob', c.taxa.cobranca || '');
+      setVal('f-taxa-forma', c.taxa.forma || '');
+      setVal('f-taxa-conta', c.taxa.conta || '');
       if (c.taxa.mod === 'parcelado') {
         toggleTaxaParc();
         setVal('f-taxa-np', c.taxa.parcelas ? c.taxa.parcelas.length : '');
@@ -2276,6 +2340,8 @@ function abrirModal(id) {
       setVal('f-hon-mod', c.hon.mod || 'avista');
       setVal('f-hon-sit', c.hon.pago ? 'sim' : 'nao');
       setVal('f-hon-cob', c.hon.cobranca || '');
+      setVal('f-hon-forma', c.hon.forma || '');
+      setVal('f-hon-conta', c.hon.conta || '');
       if (c.hon.mod === 'parcelado') {
         toggleHonParc();
         setVal('f-hon-np', c.hon.parcelas ? c.hon.parcelas.length : '');
@@ -2437,7 +2503,8 @@ function limparForm() {
   var ids = ['f-nome','f-data','f-tipo','f-status','f-numproc','f-fase','f-valor','f-obs',
              'f-email','f-whats','f-cpf','f-orgao','f-pagamento',
              'f-taxa-val','f-taxa-np','f-hon-val','f-hon-np',
-             'f-taxa-cob','f-hon-cob','f-taxa-dt1','f-hon-dt1'];
+             'f-taxa-cob','f-hon-cob','f-taxa-dt1','f-hon-dt1',
+             'f-taxa-forma','f-taxa-conta','f-hon-forma','f-hon-conta'];
   ids.forEach(function(id){ setVal(id, ''); });
   document.getElementById('ck-taxa').checked = false;
   document.getElementById('ck-hon').checked = false;
@@ -2645,6 +2712,26 @@ function calcComissao() {
   atualizarComissaoValores('hon');
 }
 
+// ========== FORMA DE PAGAMENTO E CONTA ==========
+var FORMA_TXT = { pix:'Pix', boleto:'Boleto', cartao:'Cartão de crédito' };
+var CONTA_TXT = { asaas:'Asaas', santander:'Santander' };
+function formaTxt(v){ return FORMA_TXT[v] || ''; }
+function contaTxt(v){ return CONTA_TXT[v] || ''; }
+function modTxt(v){ return v === 'parcelado' ? 'Parcelado' : (v === 'avista' ? 'À vista' : ''); }
+function resumoPgto(campo) {
+  if (!campo) return '';
+  return [formaTxt(campo.forma), modTxt(campo.mod), contaTxt(campo.conta)].filter(Boolean).join(' · ');
+}
+function resumoPgtoHtml(campo) {
+  if (!campo || (!campo.forma && !campo.conta)) return '';
+  var cor = campo.conta === 'asaas' ? '#7fb3e0' : (campo.conta === 'santander' ? '#e89090' : 'var(--tw)');
+  return '<div style="font-size:10px;margin-top:2px;color:var(--tw);">' +
+    (campo.forma ? esc(formaTxt(campo.forma)) : '') +
+    (campo.forma && campo.conta ? ' · ' : '') +
+    (campo.conta ? '<span style="color:'+cor+';font-weight:600;">'+esc(contaTxt(campo.conta))+'</span>' : '') +
+  '</div>';
+}
+
 // ========== LEMBRETES DE COBRANÇA CONDICIONADA ==========
 var COB_TXT_CURTO = { final: '⏳ Cobrar ao final da ação', liminar: '⚖️ Cobrar na liminar' };
 var COB_TXT_LONGO = { final: '⏳ Será cobrado ao final da ação', liminar: '⚖️ Será cobrado quando concedida a liminar' };
@@ -2797,6 +2884,8 @@ function salvar() {
       mod: tMod,
       pago: getVal('f-taxa-sit') === 'sim',
       cobranca: getVal('f-taxa-cob'),
+      forma: getVal('f-taxa-forma'),
+      conta: getVal('f-taxa-conta'),
       parcelas: tMod === 'parcelado' ? coletarParc('taxa') : []
     };
   }
@@ -2809,6 +2898,8 @@ function salvar() {
       mod: hMod,
       pago: getVal('f-hon-sit') === 'sim',
       cobranca: getVal('f-hon-cob'),
+      forma: getVal('f-hon-forma'),
+      conta: getVal('f-hon-conta'),
       parcelas: hMod === 'parcelado' ? coletarParc('hon') : []
     };
   }
@@ -2934,6 +3025,7 @@ function renderTabela() {
         var tTotal = c.taxa.mod === 'parcelado' ? (c.taxa.parcelas||[]).length : null;
         taxaHtml = '<div style="font-size:11px;">R$ '+(c.taxa.valor||'0')+'</div>' +
           '<span class="bgp '+(c.taxa.pago?'ok':'no')+'">'+(c.taxa.pago?'Paga':'Pendente')+'</span>' +
+          resumoPgtoHtml(c.taxa) +
           (c.taxa.cobranca && !cobrancaQuitada(c.taxa) ? '<div style="font-size:10px;color:#e0c060;margin-top:1px;">'+COB_TXT_CURTO[c.taxa.cobranca]+'</div>' : '') +
           (tTotal ? '<div style="font-size:10px;color:var(--tw);margin-top:1px;">'+tPagas+'/'+tTotal+' pagas</div>' : '');
       }
@@ -2944,6 +3036,7 @@ function renderTabela() {
         var hTotal = c.hon.mod === 'parcelado' ? (c.hon.parcelas||[]).length : null;
         honHtml = '<div style="font-size:11px;">R$ '+(c.hon.valor||'0')+'</div>' +
           '<span class="bgp '+(c.hon.pago?'ok':'no')+'">'+(c.hon.pago?'Pago':'Pendente')+'</span>' +
+          resumoPgtoHtml(c.hon) +
           (c.hon.cobranca && !cobrancaQuitada(c.hon) ? '<div style="font-size:10px;color:#e0c060;margin-top:1px;">'+COB_TXT_CURTO[c.hon.cobranca]+'</div>' : '') +
           (hTotal ? '<div style="font-size:10px;color:var(--tw);margin-top:1px;">'+hPagas+'/'+hTotal+' pagas</div>' : '');
       }
@@ -3045,8 +3138,8 @@ function abrirDetalhe(id) {
         '<div class="pc-it"><div class="lbl">Valor</div><div class="val">R$ '+(p.valor||'0,00')+'</div></div>' +
         (p.numproc?'<div class="pc-it"><div class="lbl">Nº Processo</div><div class="val">'+esc(p.numproc)+'</div></div>':'') +
         (p.fase?'<div class="pc-it"><div class="lbl">Fase</div><div class="val">'+esc(p.fase)+'</div></div>':'') +
-        (p.taxa?'<div class="pc-it"><div class="lbl">Taxa Adm.</div><div class="val">R$ '+esc(p.taxa.valor||'0')+' — '+(p.taxa.pago?'<span style="color:#7ec492">Paga</span>':'<span style="color:var(--ch)">Pendente</span>')+(p.taxa.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.taxa.cobranca]+'</div>':'')+'</div></div>':'') +
-        (p.hon?'<div class="pc-it"><div class="lbl">Honorários</div><div class="val">R$ '+esc(p.hon.valor||'0')+' — '+(p.hon.pago?'<span style="color:#7ec492">Pago</span>':'<span style="color:var(--ch)">Pendente</span>')+(p.hon.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.hon.cobranca]+'</div>':'')+'</div></div>':'') +
+        (p.taxa?'<div class="pc-it"><div class="lbl">Taxa Adm.</div><div class="val">R$ '+esc(p.taxa.valor||'0')+' — '+(p.taxa.pago?'<span style="color:#7ec492">Paga</span>':'<span style="color:var(--ch)">Pendente</span>')+(resumoPgto(p.taxa)?'<div style="color:var(--tw);font-size:10px;margin-top:2px;">💳 '+esc(resumoPgto(p.taxa))+'</div>':'')+(p.taxa.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.taxa.cobranca]+'</div>':'')+'</div></div>':'') +
+        (p.hon?'<div class="pc-it"><div class="lbl">Honorários</div><div class="val">R$ '+esc(p.hon.valor||'0')+' — '+(p.hon.pago?'<span style="color:#7ec492">Pago</span>':'<span style="color:var(--ch)">Pendente</span>')+(resumoPgto(p.hon)?'<div style="color:var(--tw);font-size:10px;margin-top:2px;">💳 '+esc(resumoPgto(p.hon))+'</div>':'')+(p.hon.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.hon.cobranca]+'</div>':'')+'</div></div>':'') +
         (p.obs?'<div class="pc-it" style="grid-column:1/-1"><div class="lbl">Obs.</div><div class="val">'+esc(p.obs)+'</div></div>':'') +
       '</div></div>';
   });
@@ -3251,12 +3344,12 @@ function sortBy(col) {
 // ========== EXPORTAR ==========
 function exportCSV() {
   if (!DB.length) { toast('Nenhum dado para exportar', true); return; }
-  var h = ['Nome','Data','Tipo','Status','Nº Processo','Fase','Valor','Honorários','Taxa Valor','Taxa Pago','Taxa Cobrança','Hon. Valor','Hon. Pago','Hon. Cobrança','E-mail','WhatsApp','Órgão','Obs'];
+  var h = ['Nome','Data','Tipo','Status','Nº Processo','Fase','Valor','Honorários','Taxa Valor','Taxa Pago','Taxa Forma Pgto','Taxa Modalidade','Taxa Conta','Taxa Cobrança','Hon. Valor','Hon. Pago','Hon. Forma Pgto','Hon. Modalidade','Hon. Conta','Hon. Cobrança','E-mail','WhatsApp','Órgão','Obs'];
   var rows = DB.map(function(c){ return [
     c.nome,fmtData(c.data),c.tipo,c.status,c.numproc||'',c.fase||'',
     c.valor,c.pagamento||'',
-    c.taxa?c.taxa.valor:'', c.taxa?(c.taxa.pago?'Sim':'Não'):'', c.taxa&&c.taxa.cobranca?COB_TXT_LONGO[c.taxa.cobranca].replace(/^\S+\s/,''):'',
-    c.hon?c.hon.valor:'', c.hon?(c.hon.pago?'Sim':'Não'):'', c.hon&&c.hon.cobranca?COB_TXT_LONGO[c.hon.cobranca].replace(/^\S+\s/,''):'',
+    c.taxa?c.taxa.valor:'', c.taxa?(c.taxa.pago?'Sim':'Não'):'', c.taxa?formaTxt(c.taxa.forma):'', c.taxa?modTxt(c.taxa.mod):'', c.taxa?contaTxt(c.taxa.conta):'', c.taxa&&c.taxa.cobranca?COB_TXT_LONGO[c.taxa.cobranca].replace(/^\S+\s/,''):'',
+    c.hon?c.hon.valor:'', c.hon?(c.hon.pago?'Sim':'Não'):'', c.hon?formaTxt(c.hon.forma):'', c.hon?modTxt(c.hon.mod):'', c.hon?contaTxt(c.hon.conta):'', c.hon&&c.hon.cobranca?COB_TXT_LONGO[c.hon.cobranca].replace(/^\S+\s/,''):'',
     c.email||'',c.whats||'',c.orgao||'',c.obs||''
   ]; });
   var csv = [h].concat(rows).map(function(r){ return r.map(function(v){ return '"'+(v||'').toString().replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
@@ -3363,6 +3456,13 @@ function pertencePeriodo(dataStr, mes, ano, modo) {
   return a === ano && m === mes;
 }
 
+function passaFiltroConta(campo) {
+  var fc = (document.getElementById('rel-conta')||{}).value || '';
+  var ff = (document.getElementById('rel-forma')||{}).value || '';
+  var conta = campo.conta || 'nd', forma = campo.forma || 'nd';
+  return (!fc || fc === conta) && (!ff || ff === forma);
+}
+
 function renderRelatorios() {
   var modo = document.getElementById('rel-modo').value;
   var mes = parseInt(document.getElementById('rel-mes').value);
@@ -3396,7 +3496,7 @@ function renderRelatorios() {
   var registrosTaxas = [];
 
   DB.forEach(function(c) {
-    if (!c.taxa) return;
+    if (!c.taxa || !passaFiltroConta(c.taxa)) return;
     var infoTaxaRel = comissaoInfo(c, 'Taxa');
     var pctTotalTaxa = parseFloat(infoTaxaRel.pctTotal) || 0;
     var nColabTaxa = infoTaxaRel.colaboradores.length;
@@ -3407,7 +3507,7 @@ function renderRelatorios() {
         var val = parseMoeda(c.taxa.valor);
         var comTot = val * pctTotalTaxa / 100;
         totalTaxas += val;
-        registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'À vista', parcela:'—', data:c.data, val:val, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa });
+        registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'À vista', parcela:'—', data:c.data, val:val, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa, forma:c.taxa.forma||'', conta:c.taxa.conta||'' });
       }
     } else {
       // Parcelado: verifica cada parcela paga
@@ -3417,7 +3517,7 @@ function renderRelatorios() {
         if (p.pago && pertencePeriodo(p.data, mes, ano, modo)) {
           var comTot = vUnit * pctTotalTaxa / 100;
           totalTaxas += vUnit;
-          registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:p.data, val:vUnit, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa });
+          registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:p.data, val:vUnit, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa, forma:c.taxa.forma||'', conta:c.taxa.conta||'' });
         }
       });
     }
@@ -3435,14 +3535,15 @@ function renderRelatorios() {
         '<td><span class="bgt">'+esc(r.tipo||'')+'</span></td>' +
         '<td style="color:var(--tw)">R$ '+esc(r.total)+'</td>' +
         '<td style="color:var(--tw);font-size:11px">'+r.mod+'</td>' +
+        '<td style="color:var(--tw);font-size:11px">'+(esc(formaTxt(r.forma))||'—')+(r.conta?'<div style="font-weight:600;color:'+(r.conta==='asaas'?'#7fb3e0':'#e89090')+'">'+esc(contaTxt(r.conta))+'</div>':'')+'</td>' +
         '<td style="color:var(--tw);font-size:11px">'+r.parcela+' '+fmtData(r.data)+'</td>' +
         '<td style="color:var(--ch);font-weight:600">R$ '+fmtVal(r.val)+'</td>' +
         '<td style="color:'+(r.com>0?'#e89090':'var(--tw)')+'">'+( r.nColab ? 'R$ '+fmtVal(r.com)+' ('+r.pctTotal+'%, '+r.nColab+' colab.)' : '—')+'</td>' +
       '</tr>';
     });
     // Total
-    htmlTaxas += '<tr style="background:rgba(63,103,73,.1)"><td colspan="5" style="text-align:right;font-size:10px;color:var(--ch);letter-spacing:.5px;">TOTAL</td><td style="font-weight:600;color:var(--ch)">R$ '+fmtVal(totalTaxas)+'</td><td style="color:#e89090;font-weight:600">R$ '+fmtVal(totalComissoesTaxa)+'</td></tr>';
-  } else { htmlTaxas = '<tr><td colspan="7" class="rel-vazio">Nenhuma taxa recebida em '+periodoLabel+'</td></tr>'; }
+    htmlTaxas += '<tr style="background:rgba(63,103,73,.1)"><td colspan="6" style="text-align:right;font-size:10px;color:var(--ch);letter-spacing:.5px;">TOTAL</td><td style="font-weight:600;color:var(--ch)">R$ '+fmtVal(totalTaxas)+'</td><td style="color:#e89090;font-weight:600">R$ '+fmtVal(totalComissoesTaxa)+'</td></tr>';
+  } else { htmlTaxas = '<tr><td colspan="8" class="rel-vazio">Nenhuma taxa recebida em '+periodoLabel+'</td></tr>'; }
   document.getElementById('rel-tbody-taxas').innerHTML = htmlTaxas;
 
   // ---- HONORÁRIOS RECEBIDOS ----
@@ -3451,7 +3552,7 @@ function renderRelatorios() {
   var registrosHon = [];
 
   DB.forEach(function(c) {
-    if (!c.hon) return;
+    if (!c.hon || !passaFiltroConta(c.hon)) return;
     var infoHonRel = comissaoInfo(c, 'Hon');
     var pctTotalHon = parseFloat(infoHonRel.pctTotal) || 0;
     var nColabHon = infoHonRel.colaboradores.length;
@@ -3460,7 +3561,7 @@ function renderRelatorios() {
         var val = parseMoeda(c.hon.valor);
         var comTot = val * pctTotalHon / 100;
         totalHon += val;
-        registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'À vista', parcela:'—', data:c.data, val:val, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon });
+        registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'À vista', parcela:'—', data:c.data, val:val, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon, forma:c.hon.forma||'', conta:c.hon.conta||'' });
       }
     } else {
       var ps = c.hon.parcelas || [];
@@ -3469,7 +3570,7 @@ function renderRelatorios() {
         if (p.pago && pertencePeriodo(p.data, mes, ano, modo)) {
           var comTot = vUnit * pctTotalHon / 100;
           totalHon += vUnit;
-          registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:p.data, val:vUnit, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon });
+          registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:p.data, val:vUnit, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon, forma:c.hon.forma||'', conta:c.hon.conta||'' });
         }
       });
     }
@@ -3487,14 +3588,38 @@ function renderRelatorios() {
         '<td><span class="bgt">'+esc(r.tipo||'')+'</span></td>' +
         '<td style="color:var(--tw)">R$ '+esc(r.total)+'</td>' +
         '<td style="color:var(--tw);font-size:11px">'+r.mod+'</td>' +
+        '<td style="color:var(--tw);font-size:11px">'+(esc(formaTxt(r.forma))||'—')+(r.conta?'<div style="font-weight:600;color:'+(r.conta==='asaas'?'#7fb3e0':'#e89090')+'">'+esc(contaTxt(r.conta))+'</div>':'')+'</td>' +
         '<td style="color:var(--tw);font-size:11px">'+r.parcela+' '+fmtData(r.data)+'</td>' +
         '<td style="color:var(--ch);font-weight:600">R$ '+fmtVal(r.val)+'</td>' +
         '<td style="color:'+(r.com>0?'#e89090':'var(--tw)')+'">'+( r.nColab ? 'R$ '+fmtVal(r.com)+' ('+r.pctTotal+'%, '+r.nColab+' colab.)' : '—')+'</td>' +
       '</tr>';
     });
-    htmlHon += '<tr style="background:rgba(63,103,73,.1)"><td colspan="5" style="text-align:right;font-size:10px;color:var(--ch);letter-spacing:.5px;">TOTAL</td><td style="font-weight:600;color:var(--ch)">R$ '+fmtVal(totalHon)+'</td><td style="color:#e89090;font-weight:600">R$ '+fmtVal(totalComissoesHon)+'</td></tr>';
-  } else { htmlHon = '<tr><td colspan="7" class="rel-vazio">Nenhum honorário recebido em '+periodoLabel+'</td></tr>'; }
+    htmlHon += '<tr style="background:rgba(63,103,73,.1)"><td colspan="6" style="text-align:right;font-size:10px;color:var(--ch);letter-spacing:.5px;">TOTAL</td><td style="font-weight:600;color:var(--ch)">R$ '+fmtVal(totalHon)+'</td><td style="color:#e89090;font-weight:600">R$ '+fmtVal(totalComissoesHon)+'</td></tr>';
+  } else { htmlHon = '<tr><td colspan="8" class="rel-vazio">Nenhum honorário recebido em '+periodoLabel+'</td></tr>'; }
   document.getElementById('rel-tbody-hon').innerHTML = htmlHon;
+
+  // ---- RECEBIMENTOS POR CONTA E FORMA ----
+  var matriz = {}; var contasOrd = ['asaas','santander','nd']; var formasOrd = ['pix','boleto','cartao','nd'];
+  contasOrd.forEach(function(ct){ matriz[ct] = { pix:0, boleto:0, cartao:0, nd:0, tot:0 }; });
+  registrosTaxas.concat(registrosHon).forEach(function(r) {
+    var ct = r.conta || 'nd', fm = r.forma || 'nd';
+    if (!matriz[ct]) matriz[ct] = { pix:0, boleto:0, cartao:0, nd:0, tot:0 };
+    matriz[ct][fm] = (matriz[ct][fm]||0) + r.val; matriz[ct].tot += r.val;
+  });
+  var htmlContas = ''; var totGeral = { pix:0, boleto:0, cartao:0, nd:0, tot:0 };
+  contasOrd.forEach(function(ct) {
+    var m = matriz[ct]; if (!m.tot) return;
+    formasOrd.concat(['tot']).forEach(function(k){ totGeral[k] += m[k]; });
+    htmlContas += '<tr><td style="font-weight:600;color:var(--tp)">'+(ct==='nd'?'Não informada':contaTxt(ct))+'</td>' +
+      formasOrd.map(function(fm){ return '<td style="color:var(--tw)">'+(m[fm]?'R$ '+fmtVal(m[fm]):'—')+'</td>'; }).join('') +
+      '<td style="color:var(--ch);font-weight:600">R$ '+fmtVal(m.tot)+'</td></tr>';
+  });
+  if (htmlContas) {
+    htmlContas += '<tr style="background:rgba(63,103,73,.1)"><td style="font-size:10px;color:var(--ch);letter-spacing:.5px;">TOTAL</td>' +
+      formasOrd.map(function(fm){ return '<td style="font-weight:600;color:var(--ch)">'+(totGeral[fm]?'R$ '+fmtVal(totGeral[fm]):'—')+'</td>'; }).join('') +
+      '<td style="font-weight:600;color:var(--ch)">R$ '+fmtVal(totGeral.tot)+'</td></tr>';
+  } else { htmlContas = '<tr><td colspan="6" class="rel-vazio">Nenhum recebimento em '+periodoLabel+'</td></tr>'; }
+  var tbContas = document.getElementById('rel-tbody-contas'); if (tbContas) tbContas.innerHTML = htmlContas;
 
   // ---- COMISSÕES POR COLABORADOR ----
   var htmlCom = '';
@@ -3597,50 +3722,50 @@ function exportRelCSV() {
   var meses = ['','Jan','Fev','Mar','Abr','Mai','Jun','Jul','Ago','Set','Out','Nov','Dez'];
   var periodo = modo === 'ano' ? ano : meses[mes]+'-'+ano;
 
-  var linhas = [['Relatório','Cliente','Tipo','Colaborador','Origem','Data','Valor Base','Modalidade','Parcela','% Total Comissão','% Divisão Colaborador','Comissão R$']];
+  var linhas = [['Relatório','Cliente','Tipo','Colaborador','Origem','Data','Valor Base','Modalidade','Parcela','% Total Comissão','% Divisão Colaborador','Comissão R$','Forma de Pagamento','Conta']];
 
   // Contratos
   DB.filter(function(c){ return pertencePeriodo(c.data,mes,ano,modo); }).forEach(function(c) {
-    linhas.push(['Contrato',c.nome,c.tipo||'','','',fmtData(c.data),c.valor||'','','','','','']);
+    linhas.push(['Contrato',c.nome,c.tipo||'','','',fmtData(c.data),c.valor||'','','','','','','','']);
   });
   // Taxas (uma linha por colaborador que recebe comissão sobre o valor pago)
   DB.forEach(function(c) {
-    if (!c.taxa) return;
+    if (!c.taxa || !passaFiltroConta(c.taxa)) return;
     var infoTaxaCsv = comissaoInfo(c, 'Taxa');
     var pctTotalCsv = parseFloat(infoTaxaCsv.pctTotal) || 0;
     var colabs = infoTaxaCsv.colaboradores.length ? infoTaxaCsv.colaboradores : [{colaborador:'',pctDivisao:0}];
     if (c.taxa.mod==='avista') {
       if (c.taxa.pago && pertencePeriodo(c.data,mes,ano,modo)) {
         var v=parseMoeda(c.taxa.valor); var pool=v*pctTotalCsv/100;
-        colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(c.data),fmtVal(v),'À vista','',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100)]); });
+        colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(c.data),fmtVal(v),'À vista','',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.taxa.forma),contaTxt(c.taxa.conta)]); });
       }
     } else {
       var ps=c.taxa.parcelas||[]; var vU=ps.length>0?parseMoeda(c.taxa.valor)/ps.length:0;
       ps.forEach(function(p,i){
         if(p.pago&&pertencePeriodo(p.data,mes,ano,modo)) {
           var pool=vU*pctTotalCsv/100;
-          colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100)]); });
+          colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.taxa.forma),contaTxt(c.taxa.conta)]); });
         }
       });
     }
   });
   // Honorários (uma linha por colaborador que recebe comissão sobre o valor pago)
   DB.forEach(function(c) {
-    if (!c.hon) return;
+    if (!c.hon || !passaFiltroConta(c.hon)) return;
     var infoHonCsv = comissaoInfo(c, 'Hon');
     var pctTotalHonCsv = parseFloat(infoHonCsv.pctTotal) || 0;
     var colabs = infoHonCsv.colaboradores.length ? infoHonCsv.colaboradores : [{colaborador:'',pctDivisao:0}];
     if (c.hon.mod==='avista') {
       if (c.hon.pago && pertencePeriodo(c.data,mes,ano,modo)) {
         var v=parseMoeda(c.hon.valor); var pool=v*pctTotalHonCsv/100;
-        colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(c.data),fmtVal(v),'À vista','',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100)]); });
+        colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(c.data),fmtVal(v),'À vista','',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.hon.forma),contaTxt(c.hon.conta)]); });
       }
     } else {
       var ps=c.hon.parcelas||[]; var vU=ps.length>0?parseMoeda(c.hon.valor)/ps.length:0;
       ps.forEach(function(p,i){
         if(p.pago&&pertencePeriodo(p.data,mes,ano,modo)) {
           var pool=vU*pctTotalHonCsv/100;
-          colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100)]); });
+          colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.hon.forma),contaTxt(c.hon.conta)]); });
         }
       });
     }
