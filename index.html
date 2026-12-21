@@ -491,6 +491,9 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
 .parc-pg{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--tw);}
 .parc-pg input{accent-color:var(--vm);}
 .parc-pg.pago{color:#7ec492;}
+.parc-pg{flex-wrap:nowrap;}
+.parc-dp{width:128px !important;border:1px solid rgba(126,196,146,.35) !important;border-radius:4px;padding:2px 4px;color:#7ec492 !important;font-size:11px !important;}
+.parc-dp-lb{font-size:9px;color:var(--tw);}
 
 /* MODAL DETALHE */
 .det-cont{display:flex;gap:14px;flex-wrap:wrap;margin-bottom:18px;}
@@ -1897,17 +1900,20 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
         <div class="gr gr3">
           <div class="fg"><label class="fl">Valor (R$)</label><input class="fi" id="f-taxa-val" placeholder="0,00" oninput="fmtMoeda(this);calcComissao()"></div>
           <div class="fg"><label class="fl">Modalidade</label>
-            <select class="fi" id="f-taxa-mod" onchange="toggleTaxaParc()">
+            <select class="fi" id="f-taxa-mod" onchange="toggleTaxaParc();toggleDtPg('taxa')">
               <option value="avista">À vista</option>
               <option value="parcelado">Parcelado</option>
             </select>
           </div>
           <div class="fg"><label class="fl">Situação</label>
-            <select class="fi" id="f-taxa-sit" onchange="calcComissao()">
+            <select class="fi" id="f-taxa-sit" onchange="calcComissao();toggleDtPg('taxa')">
               <option value="nao">Não paga</option>
               <option value="sim">Paga</option>
             </select>
           </div>
+        </div>
+        <div class="fg" id="grp-taxa-dtpg" style="display:none;margin-bottom:10px;max-width:260px;"><label class="fl">Data do Pagamento</label>
+          <input type="date" class="fi" id="f-taxa-dtpg">
         </div>
         <div class="gr gr2">
           <div class="fg"><label class="fl">Forma de Pagamento</label>
@@ -1953,17 +1959,20 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
         <div class="gr gr3">
           <div class="fg"><label class="fl">Valor (R$)</label><input class="fi" id="f-hon-val" placeholder="0,00" oninput="fmtMoeda(this);calcComissao()"></div>
           <div class="fg"><label class="fl">Modalidade</label>
-            <select class="fi" id="f-hon-mod" onchange="toggleHonParc()">
+            <select class="fi" id="f-hon-mod" onchange="toggleHonParc();toggleDtPg('hon')">
               <option value="avista">À vista</option>
               <option value="parcelado">Parcelado</option>
             </select>
           </div>
           <div class="fg"><label class="fl">Situação</label>
-            <select class="fi" id="f-hon-sit" onchange="calcComissao()">
+            <select class="fi" id="f-hon-sit" onchange="calcComissao();toggleDtPg('hon')">
               <option value="nao">Não pago</option>
               <option value="sim">Pago</option>
             </select>
           </div>
+        </div>
+        <div class="fg" id="grp-hon-dtpg" style="display:none;margin-bottom:10px;max-width:260px;"><label class="fl">Data do Pagamento</label>
+          <input type="date" class="fi" id="f-hon-dtpg">
         </div>
         <div class="gr gr2">
           <div class="fg"><label class="fl">Forma de Pagamento</label>
@@ -2324,6 +2333,8 @@ function abrirModal(id) {
       setVal('f-taxa-mod', c.taxa.mod || 'avista');
       setVal('f-taxa-sit', c.taxa.pago ? 'sim' : 'nao');
       setVal('f-taxa-cob', c.taxa.cobranca || '');
+      setVal('f-taxa-dtpg', c.taxa.dataPgto || '');
+      toggleDtPg('taxa');
       setVal('f-taxa-forma', c.taxa.forma || '');
       setVal('f-taxa-conta', c.taxa.conta || '');
       if (c.taxa.mod === 'parcelado') {
@@ -2340,6 +2351,8 @@ function abrirModal(id) {
       setVal('f-hon-mod', c.hon.mod || 'avista');
       setVal('f-hon-sit', c.hon.pago ? 'sim' : 'nao');
       setVal('f-hon-cob', c.hon.cobranca || '');
+      setVal('f-hon-dtpg', c.hon.dataPgto || '');
+      toggleDtPg('hon');
       setVal('f-hon-forma', c.hon.forma || '');
       setVal('f-hon-conta', c.hon.conta || '');
       if (c.hon.mod === 'parcelado') {
@@ -2504,7 +2517,7 @@ function limparForm() {
              'f-email','f-whats','f-cpf','f-orgao','f-pagamento',
              'f-taxa-val','f-taxa-np','f-hon-val','f-hon-np',
              'f-taxa-cob','f-hon-cob','f-taxa-dt1','f-hon-dt1',
-             'f-taxa-forma','f-taxa-conta','f-hon-forma','f-hon-conta'];
+             'f-taxa-forma','f-taxa-conta','f-hon-forma','f-hon-conta','f-taxa-dtpg','f-hon-dtpg'];
   ids.forEach(function(id){ setVal(id, ''); });
   document.getElementById('ck-taxa').checked = false;
   document.getElementById('ck-hon').checked = false;
@@ -2519,6 +2532,7 @@ function limparForm() {
   setVal('f-taxa-sit','nao');
   setVal('f-hon-mod','avista');
   setVal('f-hon-sit','nao');
+  ['taxa','hon'].forEach(function(t){ var g=document.getElementById('grp-'+t+'-dtpg'); if(g) g.style.display='none'; });
   setVal('f-exito-pct','');
   setVal('f-exito-custom','');
   document.getElementById('grp-exito').style.display = 'none';
@@ -2803,6 +2817,42 @@ function preencherDatasMensais(tipo) {
   toast('✓ ' + n + ' vencimento(s) preenchido(s)');
 }
 
+function hojeISO() {
+  var d = new Date();
+  return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+}
+
+// Mostra a "Data do Pagamento" quando a taxa/honorário à vista está marcado como pago
+function toggleDtPg(tipo) {
+  var grp = document.getElementById('grp-'+tipo+'-dtpg');
+  if (!grp) return;
+  var mostra = getVal('f-'+tipo+'-sit') === 'sim' && getVal('f-'+tipo+'-mod') !== 'parcelado';
+  grp.style.display = mostra ? 'block' : 'none';
+  if (mostra && !getVal('f-'+tipo+'-dtpg')) setVal('f-'+tipo+'-dtpg', hojeISO());
+}
+
+// Ao marcar/desmarcar uma parcela como paga
+function marcarParcPaga(tipo, i, el, recalcula) {
+  document.getElementById(tipo+'-pg-wrap-'+i).className = 'parc-pg' + (el.checked ? ' pago' : '');
+  var dp = document.getElementById(tipo+'-dp-'+i);
+  if (dp) {
+    dp.style.display = el.checked ? '' : 'none';
+    if (el.checked && !dp.value) dp.value = hojeISO();
+  }
+  if (recalcula) calcComissao();
+}
+
+function parcRowHtml(tipo, i, data, pago, dataPgto, vUnit, recalcula) {
+  return '<span class="parc-n">'+(i+1)+'ª</span>' +
+    '<input type="date" class="parc-d" id="'+tipo+'-d-'+i+'" value="'+(data||'')+'" title="Vencimento">' +
+    '<span class="parc-vl">R$ '+fmtVal(vUnit)+'</span>' +
+    '<div class="parc-pg'+(pago?' pago':'')+'" id="'+tipo+'-pg-wrap-'+i+'">' +
+      '<input type="checkbox" id="'+tipo+'-pg-'+i+'" '+(pago?'checked':'')+' onchange="marcarParcPaga(\''+tipo+'\','+i+',this,'+(recalcula?'true':'false')+')">' +
+      '<label for="'+tipo+'-pg-'+i+'">Pago</label>' +
+      '<input type="date" class="parc-d parc-dp" id="'+tipo+'-dp-'+i+'" value="'+(dataPgto||'')+'" title="Data em que foi pago" style="'+(pago?'':'display:none')+'">' +
+    '</div>';
+}
+
 function gerarParc(tipo) {
   var n = parseInt(document.getElementById('f-'+tipo+'-np').value) || 0;
   if (n > MAX_PARCELAS) { n = MAX_PARCELAS; document.getElementById('f-'+tipo+'-np').value = MAX_PARCELAS; toast('Limite máximo: '+MAX_PARCELAS+' parcelas', true); }
@@ -2816,14 +2866,7 @@ function gerarParc(tipo) {
     var ex = existentes[i] || {};
     var row = document.createElement('div');
     row.className = 'parc-row';
-    row.innerHTML =
-      '<span class="parc-n">'+(i+1)+'ª</span>' +
-      '<input type="date" class="parc-d" id="'+tipo+'-d-'+i+'" value="'+(ex.data||'')+'">' +
-      '<span class="parc-vl">R$ '+fmtVal(vUnit)+'</span>' +
-      '<div class="parc-pg'+(ex.pago?' pago':'')+'" id="'+tipo+'-pg-wrap-'+i+'">' +
-        '<input type="checkbox" id="'+tipo+'-pg-'+i+'" '+(ex.pago?'checked':'')+' onchange="document.getElementById(\''+tipo+'-pg-wrap-'+i+'\').className=\'parc-pg\'+(this.checked?\' pago\':\'\');calcComissao()">' +
-        '<label for="'+tipo+'-pg-'+i+'">Pago</label>' +
-      '</div>';
+    row.innerHTML = parcRowHtml(tipo, i, ex.data, ex.pago, ex.dataPgto, vUnit, true);
     box.appendChild(row);
   }
 }
@@ -2837,14 +2880,7 @@ function carregarParc(tipo, parcelas, valorTotal) {
     var p = parcelas[i];
     var row = document.createElement('div');
     row.className = 'parc-row';
-    row.innerHTML =
-      '<span class="parc-n">'+(i+1)+'ª</span>' +
-      '<input type="date" class="parc-d" id="'+tipo+'-d-'+i+'" value="'+(p.data||'')+'">' +
-      '<span class="parc-vl">R$ '+fmtVal(vUnit)+'</span>' +
-      '<div class="parc-pg'+(p.pago?' pago':'')+'" id="'+tipo+'-pg-wrap-'+i+'">' +
-        '<input type="checkbox" id="'+tipo+'-pg-'+i+'" '+(p.pago?'checked':'')+' onchange="document.getElementById(\''+tipo+'-pg-wrap-'+i+'\').className=\'parc-pg\'+(this.checked?\' pago\':\'\');calcComissao()">' +
-        '<label for="'+tipo+'-pg-'+i+'">Pago</label>' +
-      '</div>';
+    row.innerHTML = parcRowHtml(tipo, i, p.data, p.pago, p.dataPgto, vUnit, true);
     box.appendChild(row);
   }
 }
@@ -2855,8 +2891,10 @@ function coletarParc(tipo) {
   while (true) {
     var d = document.getElementById(tipo+'-d-'+i);
     var p = document.getElementById(tipo+'-pg-'+i);
+    var dp = document.getElementById(tipo+'-dp-'+i);
     if (!d) break;
-    resultado.push({ data: d.value, pago: p ? p.checked : false });
+    var pg = p ? p.checked : false;
+    resultado.push({ data: d.value, pago: pg, dataPgto: (pg && dp) ? dp.value : '' });
     i++;
   }
   return resultado;
@@ -2884,6 +2922,7 @@ function salvar() {
       mod: tMod,
       pago: getVal('f-taxa-sit') === 'sim',
       cobranca: getVal('f-taxa-cob'),
+      dataPgto: (tMod === 'avista' && getVal('f-taxa-sit') === 'sim') ? getVal('f-taxa-dtpg') : '',
       forma: getVal('f-taxa-forma'),
       conta: getVal('f-taxa-conta'),
       parcelas: tMod === 'parcelado' ? coletarParc('taxa') : []
@@ -2898,6 +2937,7 @@ function salvar() {
       mod: hMod,
       pago: getVal('f-hon-sit') === 'sim',
       cobranca: getVal('f-hon-cob'),
+      dataPgto: (hMod === 'avista' && getVal('f-hon-sit') === 'sim') ? getVal('f-hon-dtpg') : '',
       forma: getVal('f-hon-forma'),
       conta: getVal('f-hon-conta'),
       parcelas: hMod === 'parcelado' ? coletarParc('hon') : []
@@ -3025,6 +3065,7 @@ function renderTabela() {
         var tTotal = c.taxa.mod === 'parcelado' ? (c.taxa.parcelas||[]).length : null;
         taxaHtml = '<div style="font-size:11px;">R$ '+(c.taxa.valor||'0')+'</div>' +
           '<span class="bgp '+(c.taxa.pago?'ok':'no')+'">'+(c.taxa.pago?'Paga':'Pendente')+'</span>' +
+          (c.taxa.pago && c.taxa.dataPgto && c.taxa.mod !== 'parcelado' ? '<div style="font-size:10px;color:#7ec492;margin-top:1px;">em '+fmtData(c.taxa.dataPgto)+'</div>' : '') +
           resumoPgtoHtml(c.taxa) +
           (c.taxa.cobranca && !cobrancaQuitada(c.taxa) ? '<div style="font-size:10px;color:#e0c060;margin-top:1px;">'+COB_TXT_CURTO[c.taxa.cobranca]+'</div>' : '') +
           (tTotal ? '<div style="font-size:10px;color:var(--tw);margin-top:1px;">'+tPagas+'/'+tTotal+' pagas</div>' : '');
@@ -3036,6 +3077,7 @@ function renderTabela() {
         var hTotal = c.hon.mod === 'parcelado' ? (c.hon.parcelas||[]).length : null;
         honHtml = '<div style="font-size:11px;">R$ '+(c.hon.valor||'0')+'</div>' +
           '<span class="bgp '+(c.hon.pago?'ok':'no')+'">'+(c.hon.pago?'Pago':'Pendente')+'</span>' +
+          (c.hon.pago && c.hon.dataPgto && c.hon.mod !== 'parcelado' ? '<div style="font-size:10px;color:#7ec492;margin-top:1px;">em '+fmtData(c.hon.dataPgto)+'</div>' : '') +
           resumoPgtoHtml(c.hon) +
           (c.hon.cobranca && !cobrancaQuitada(c.hon) ? '<div style="font-size:10px;color:#e0c060;margin-top:1px;">'+COB_TXT_CURTO[c.hon.cobranca]+'</div>' : '') +
           (hTotal ? '<div style="font-size:10px;color:var(--tw);margin-top:1px;">'+hPagas+'/'+hTotal+' pagas</div>' : '');
@@ -3138,8 +3180,8 @@ function abrirDetalhe(id) {
         '<div class="pc-it"><div class="lbl">Valor</div><div class="val">R$ '+(p.valor||'0,00')+'</div></div>' +
         (p.numproc?'<div class="pc-it"><div class="lbl">Nº Processo</div><div class="val">'+esc(p.numproc)+'</div></div>':'') +
         (p.fase?'<div class="pc-it"><div class="lbl">Fase</div><div class="val">'+esc(p.fase)+'</div></div>':'') +
-        (p.taxa?'<div class="pc-it"><div class="lbl">Taxa Adm.</div><div class="val">R$ '+esc(p.taxa.valor||'0')+' — '+(p.taxa.pago?'<span style="color:#7ec492">Paga</span>':'<span style="color:var(--ch)">Pendente</span>')+(resumoPgto(p.taxa)?'<div style="color:var(--tw);font-size:10px;margin-top:2px;">💳 '+esc(resumoPgto(p.taxa))+'</div>':'')+(p.taxa.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.taxa.cobranca]+'</div>':'')+'</div></div>':'') +
-        (p.hon?'<div class="pc-it"><div class="lbl">Honorários</div><div class="val">R$ '+esc(p.hon.valor||'0')+' — '+(p.hon.pago?'<span style="color:#7ec492">Pago</span>':'<span style="color:var(--ch)">Pendente</span>')+(resumoPgto(p.hon)?'<div style="color:var(--tw);font-size:10px;margin-top:2px;">💳 '+esc(resumoPgto(p.hon))+'</div>':'')+(p.hon.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.hon.cobranca]+'</div>':'')+'</div></div>':'') +
+        (p.taxa?'<div class="pc-it"><div class="lbl">Taxa Adm.</div><div class="val">R$ '+esc(p.taxa.valor||'0')+' — '+(p.taxa.pago?'<span style="color:#7ec492">Paga'+(p.taxa.dataPgto&&p.taxa.mod!=='parcelado'?' em '+fmtData(p.taxa.dataPgto):'')+'</span>':'<span style="color:var(--ch)">Pendente</span>')+(resumoPgto(p.taxa)?'<div style="color:var(--tw);font-size:10px;margin-top:2px;">💳 '+esc(resumoPgto(p.taxa))+'</div>':'')+(p.taxa.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.taxa.cobranca]+'</div>':'')+'</div></div>':'') +
+        (p.hon?'<div class="pc-it"><div class="lbl">Honorários</div><div class="val">R$ '+esc(p.hon.valor||'0')+' — '+(p.hon.pago?'<span style="color:#7ec492">Pago'+(p.hon.dataPgto&&p.hon.mod!=='parcelado'?' em '+fmtData(p.hon.dataPgto):'')+'</span>':'<span style="color:var(--ch)">Pendente</span>')+(resumoPgto(p.hon)?'<div style="color:var(--tw);font-size:10px;margin-top:2px;">💳 '+esc(resumoPgto(p.hon))+'</div>':'')+(p.hon.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.hon.cobranca]+'</div>':'')+'</div></div>':'') +
         (p.obs?'<div class="pc-it" style="grid-column:1/-1"><div class="lbl">Obs.</div><div class="val">'+esc(p.obs)+'</div></div>':'') +
       '</div></div>';
   });
@@ -3344,12 +3386,12 @@ function sortBy(col) {
 // ========== EXPORTAR ==========
 function exportCSV() {
   if (!DB.length) { toast('Nenhum dado para exportar', true); return; }
-  var h = ['Nome','Data','Tipo','Status','Nº Processo','Fase','Valor','Honorários','Taxa Valor','Taxa Pago','Taxa Forma Pgto','Taxa Modalidade','Taxa Conta','Taxa Cobrança','Hon. Valor','Hon. Pago','Hon. Forma Pgto','Hon. Modalidade','Hon. Conta','Hon. Cobrança','E-mail','WhatsApp','Órgão','Obs'];
+  var h = ['Nome','Data','Tipo','Status','Nº Processo','Fase','Valor','Honorários','Taxa Valor','Taxa Pago','Taxa Data Pgto','Taxa Forma Pgto','Taxa Modalidade','Taxa Conta','Taxa Cobrança','Hon. Valor','Hon. Pago','Hon. Data Pgto','Hon. Forma Pgto','Hon. Modalidade','Hon. Conta','Hon. Cobrança','E-mail','WhatsApp','Órgão','Obs'];
   var rows = DB.map(function(c){ return [
     c.nome,fmtData(c.data),c.tipo,c.status,c.numproc||'',c.fase||'',
     c.valor,c.pagamento||'',
-    c.taxa?c.taxa.valor:'', c.taxa?(c.taxa.pago?'Sim':'Não'):'', c.taxa?formaTxt(c.taxa.forma):'', c.taxa?modTxt(c.taxa.mod):'', c.taxa?contaTxt(c.taxa.conta):'', c.taxa&&c.taxa.cobranca?COB_TXT_LONGO[c.taxa.cobranca].replace(/^\S+\s/,''):'',
-    c.hon?c.hon.valor:'', c.hon?(c.hon.pago?'Sim':'Não'):'', c.hon?formaTxt(c.hon.forma):'', c.hon?modTxt(c.hon.mod):'', c.hon?contaTxt(c.hon.conta):'', c.hon&&c.hon.cobranca?COB_TXT_LONGO[c.hon.cobranca].replace(/^\S+\s/,''):'',
+    c.taxa?c.taxa.valor:'', c.taxa?(c.taxa.pago?'Sim':'Não'):'', c.taxa?fmtData(c.taxa.dataPgto):'', c.taxa?formaTxt(c.taxa.forma):'', c.taxa?modTxt(c.taxa.mod):'', c.taxa?contaTxt(c.taxa.conta):'', c.taxa&&c.taxa.cobranca?COB_TXT_LONGO[c.taxa.cobranca].replace(/^\S+\s/,''):'',
+    c.hon?c.hon.valor:'', c.hon?(c.hon.pago?'Sim':'Não'):'', c.hon?fmtData(c.hon.dataPgto):'', c.hon?formaTxt(c.hon.forma):'', c.hon?modTxt(c.hon.mod):'', c.hon?contaTxt(c.hon.conta):'', c.hon&&c.hon.cobranca?COB_TXT_LONGO[c.hon.cobranca].replace(/^\S+\s/,''):'',
     c.email||'',c.whats||'',c.orgao||'',c.obs||''
   ]; });
   var csv = [h].concat(rows).map(function(r){ return r.map(function(v){ return '"'+(v||'').toString().replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
@@ -3503,21 +3545,21 @@ function renderRelatorios() {
 
     if (c.taxa.mod === 'avista') {
       // À vista: usa a data do contrato como referência de pagamento
-      if (c.taxa.pago && pertencePeriodo(c.data, mes, ano, modo)) {
+      if (c.taxa.pago && pertencePeriodo(c.taxa.dataPgto||c.data, mes, ano, modo)) {
         var val = parseMoeda(c.taxa.valor);
         var comTot = val * pctTotalTaxa / 100;
         totalTaxas += val;
-        registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'À vista', parcela:'—', data:c.data, val:val, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa, forma:c.taxa.forma||'', conta:c.taxa.conta||'' });
+        registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'À vista', parcela:'—', data:(c.taxa.dataPgto||c.data), val:val, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa, forma:c.taxa.forma||'', conta:c.taxa.conta||'' });
       }
     } else {
       // Parcelado: verifica cada parcela paga
       var ps = c.taxa.parcelas || [];
       var vUnit = ps.length > 0 ? parseMoeda(c.taxa.valor) / ps.length : 0;
       ps.forEach(function(p, i) {
-        if (p.pago && pertencePeriodo(p.data, mes, ano, modo)) {
+        if (p.pago && pertencePeriodo(p.dataPgto||p.data, mes, ano, modo)) {
           var comTot = vUnit * pctTotalTaxa / 100;
           totalTaxas += vUnit;
-          registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:p.data, val:vUnit, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa, forma:c.taxa.forma||'', conta:c.taxa.conta||'' });
+          registrosTaxas.push({ nome:c.nome, tipo:c.tipo, total:c.taxa.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:(p.dataPgto||p.data), val:vUnit, com:comTot, nColab:nColabTaxa, pctTotal:pctTotalTaxa, forma:c.taxa.forma||'', conta:c.taxa.conta||'' });
         }
       });
     }
@@ -3557,20 +3599,20 @@ function renderRelatorios() {
     var pctTotalHon = parseFloat(infoHonRel.pctTotal) || 0;
     var nColabHon = infoHonRel.colaboradores.length;
     if (c.hon.mod === 'avista') {
-      if (c.hon.pago && pertencePeriodo(c.data, mes, ano, modo)) {
+      if (c.hon.pago && pertencePeriodo(c.hon.dataPgto||c.data, mes, ano, modo)) {
         var val = parseMoeda(c.hon.valor);
         var comTot = val * pctTotalHon / 100;
         totalHon += val;
-        registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'À vista', parcela:'—', data:c.data, val:val, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon, forma:c.hon.forma||'', conta:c.hon.conta||'' });
+        registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'À vista', parcela:'—', data:(c.hon.dataPgto||c.data), val:val, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon, forma:c.hon.forma||'', conta:c.hon.conta||'' });
       }
     } else {
       var ps = c.hon.parcelas || [];
       var vUnit = ps.length > 0 ? parseMoeda(c.hon.valor) / ps.length : 0;
       ps.forEach(function(p, i) {
-        if (p.pago && pertencePeriodo(p.data, mes, ano, modo)) {
+        if (p.pago && pertencePeriodo(p.dataPgto||p.data, mes, ano, modo)) {
           var comTot = vUnit * pctTotalHon / 100;
           totalHon += vUnit;
-          registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:p.data, val:vUnit, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon, forma:c.hon.forma||'', conta:c.hon.conta||'' });
+          registrosHon.push({ nome:c.nome, tipo:c.tipo, total:c.hon.valor, mod:'Parcelado', parcela:(i+1)+'ª', data:(p.dataPgto||p.data), val:vUnit, com:comTot, nColab:nColabHon, pctTotal:pctTotalHon, forma:c.hon.forma||'', conta:c.hon.conta||'' });
         }
       });
     }
@@ -3629,11 +3671,11 @@ function renderRelatorios() {
     var baseTaxaPeriodo = 0;
     if (c.taxa) {
       if (c.taxa.mod === 'avista') {
-        if (c.taxa.pago && pertencePeriodo(c.data, mes, ano, modo)) baseTaxaPeriodo = parseMoeda(c.taxa.valor);
+        if (c.taxa.pago && pertencePeriodo(c.taxa.dataPgto||c.data, mes, ano, modo)) baseTaxaPeriodo = parseMoeda(c.taxa.valor);
       } else {
         var psT = c.taxa.parcelas || [];
         var vUnitT = psT.length > 0 ? parseMoeda(c.taxa.valor) / psT.length : 0;
-        psT.forEach(function(p) { if (p.pago && pertencePeriodo(p.data, mes, ano, modo)) baseTaxaPeriodo += vUnitT; });
+        psT.forEach(function(p) { if (p.pago && pertencePeriodo(p.dataPgto||p.data, mes, ano, modo)) baseTaxaPeriodo += vUnitT; });
       }
     }
     var infoTaxaCom = comissaoInfo(c, 'Taxa');
@@ -3648,11 +3690,11 @@ function renderRelatorios() {
     var baseHonPeriodo = 0;
     if (c.hon) {
       if (c.hon.mod === 'avista') {
-        if (c.hon.pago && pertencePeriodo(c.data, mes, ano, modo)) baseHonPeriodo = parseMoeda(c.hon.valor);
+        if (c.hon.pago && pertencePeriodo(c.hon.dataPgto||c.data, mes, ano, modo)) baseHonPeriodo = parseMoeda(c.hon.valor);
       } else {
         var psH = c.hon.parcelas || [];
         var vUnitH = psH.length > 0 ? parseMoeda(c.hon.valor) / psH.length : 0;
-        psH.forEach(function(p) { if (p.pago && pertencePeriodo(p.data, mes, ano, modo)) baseHonPeriodo += vUnitH; });
+        psH.forEach(function(p) { if (p.pago && pertencePeriodo(p.dataPgto||p.data, mes, ano, modo)) baseHonPeriodo += vUnitH; });
       }
     }
     var infoHonCom = comissaoInfo(c, 'Hon');
@@ -3735,16 +3777,16 @@ function exportRelCSV() {
     var pctTotalCsv = parseFloat(infoTaxaCsv.pctTotal) || 0;
     var colabs = infoTaxaCsv.colaboradores.length ? infoTaxaCsv.colaboradores : [{colaborador:'',pctDivisao:0}];
     if (c.taxa.mod==='avista') {
-      if (c.taxa.pago && pertencePeriodo(c.data,mes,ano,modo)) {
+      if (c.taxa.pago && pertencePeriodo(c.taxa.dataPgto||c.data,mes,ano,modo)) {
         var v=parseMoeda(c.taxa.valor); var pool=v*pctTotalCsv/100;
-        colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(c.data),fmtVal(v),'À vista','',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.taxa.forma),contaTxt(c.taxa.conta)]); });
+        colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(c.taxa.dataPgto||c.data),fmtVal(v),'À vista','',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.taxa.forma),contaTxt(c.taxa.conta)]); });
       }
     } else {
       var ps=c.taxa.parcelas||[]; var vU=ps.length>0?parseMoeda(c.taxa.valor)/ps.length:0;
       ps.forEach(function(p,i){
-        if(p.pago&&pertencePeriodo(p.data,mes,ano,modo)) {
+        if(p.pago&&pertencePeriodo(p.dataPgto||p.data,mes,ano,modo)) {
           var pool=vU*pctTotalCsv/100;
-          colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.taxa.forma),contaTxt(c.taxa.conta)]); });
+          colabs.forEach(function(r){ linhas.push(['Taxa',c.nome,c.tipo||'',r.colaborador||'','Taxa',fmtData(p.dataPgto||p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.taxa.forma),contaTxt(c.taxa.conta)]); });
         }
       });
     }
@@ -3756,16 +3798,16 @@ function exportRelCSV() {
     var pctTotalHonCsv = parseFloat(infoHonCsv.pctTotal) || 0;
     var colabs = infoHonCsv.colaboradores.length ? infoHonCsv.colaboradores : [{colaborador:'',pctDivisao:0}];
     if (c.hon.mod==='avista') {
-      if (c.hon.pago && pertencePeriodo(c.data,mes,ano,modo)) {
+      if (c.hon.pago && pertencePeriodo(c.hon.dataPgto||c.data,mes,ano,modo)) {
         var v=parseMoeda(c.hon.valor); var pool=v*pctTotalHonCsv/100;
-        colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(c.data),fmtVal(v),'À vista','',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.hon.forma),contaTxt(c.hon.conta)]); });
+        colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(c.hon.dataPgto||c.data),fmtVal(v),'À vista','',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.hon.forma),contaTxt(c.hon.conta)]); });
       }
     } else {
       var ps=c.hon.parcelas||[]; var vU=ps.length>0?parseMoeda(c.hon.valor)/ps.length:0;
       ps.forEach(function(p,i){
-        if(p.pago&&pertencePeriodo(p.data,mes,ano,modo)) {
+        if(p.pago&&pertencePeriodo(p.dataPgto||p.data,mes,ano,modo)) {
           var pool=vU*pctTotalHonCsv/100;
-          colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.hon.forma),contaTxt(c.hon.conta)]); });
+          colabs.forEach(function(r){ linhas.push(['Honorários',c.nome,c.tipo||'',r.colaborador||'','Honorários',fmtData(p.dataPgto||p.data),fmtVal(vU),'Parcelado',(i+1)+'ª',pctTotalHonCsv+'%',(r.pctDivisao||0)+'%',fmtVal(pool*(parseFloat(r.pctDivisao)||0)/100),formaTxt(c.hon.forma),contaTxt(c.hon.conta)]); });
         }
       });
     }
@@ -5375,7 +5417,7 @@ function gerarParcPAD() {
   for (var i=0;i<n;i++) {
     var e=ex[i]||{};
     var row=document.createElement('div'); row.className='parc-row';
-    row.innerHTML='<span class="parc-n">'+(i+1)+'ª</span><input type="date" class="parc-d" id="pad-d-'+i+'" value="'+(e.data||'')+'"><span class="parc-vl">R$ '+fmtVal(vU)+'</span><div class="parc-pg'+(e.pago?' pago':'')+'" id="pad-pg-wrap-'+i+'"><input type="checkbox" id="pad-pg-'+i+'" '+(e.pago?'checked':'')+' onchange="document.getElementById(\'pad-pg-wrap-'+i+'\').className=\'parc-pg\'+(this.checked?\' pago\':\'\')">&nbsp;<label for="pad-pg-'+i+'">Pago</label></div>';
+    row.innerHTML = parcRowHtml('pad', i, e.data, e.pago, e.dataPgto, vU, false);
     box.appendChild(row);
   }
 }
@@ -5385,14 +5427,14 @@ function renderParcelasExistentes2(tipo, parcelas, valorTotal) {
   var box=document.getElementById(tipo+'-parc-lista'); box.innerHTML='';
   parcelas.forEach(function(p,i){
     var row=document.createElement('div'); row.className='parc-row';
-    row.innerHTML='<span class="parc-n">'+(i+1)+'ª</span><input type="date" class="parc-d" id="'+tipo+'-d-'+i+'" value="'+(p.data||'')+'"><span class="parc-vl">R$ '+fmtVal(vU)+'</span><div class="parc-pg'+(p.pago?' pago':'')+'" id="'+tipo+'-pg-wrap-'+i+'"><input type="checkbox" id="'+tipo+'-pg-'+i+'" '+(p.pago?'checked':'')+' onchange="document.getElementById(\''+tipo+'-pg-wrap-'+i+'\').className=\'parc-pg\'+(this.checked?\' pago\':\'\')">&nbsp;<label for="'+tipo+'-pg-'+i+'">Pago</label></div>';
+    row.innerHTML = parcRowHtml(tipo, i, p.data, p.pago, p.dataPgto, vU, false);
     box.appendChild(row);
   });
 }
 
 function coletarParc2(tipo) {
   var res=[]; var i=0;
-  while (true) { var d=document.getElementById(tipo+'-d-'+i); if(!d) break; res.push({data:d.value, pago:(document.getElementById(tipo+'-pg-'+i)||{}).checked||false}); i++; }
+  while (true) { var d=document.getElementById(tipo+'-d-'+i); if(!d) break; var pg=(document.getElementById(tipo+'-pg-'+i)||{}).checked||false; var dp=document.getElementById(tipo+'-dp-'+i); res.push({data:d.value, pago:pg, dataPgto:(pg&&dp)?dp.value:''}); i++; }
   return res;
 }
 
