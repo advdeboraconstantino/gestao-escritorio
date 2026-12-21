@@ -475,7 +475,14 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
 .sec:first-child{border-top:none;padding-top:0;}
 
 /* Parcelas */
-.parc-box{margin-top:8px;}
+.parc-box{margin-top:8px;max-height:420px;overflow-y:auto;padding-right:4px;}
+.parc-auto{display:flex;flex-wrap:wrap;gap:8px;align-items:flex-end;background:var(--fp);border:1px dashed var(--bd);border-radius:6px;padding:9px 10px;margin:4px 0 8px;}
+.parc-auto .fl{margin-bottom:3px;}
+.parc-auto .fi{width:auto;min-width:150px;}
+.parc-auto-tx{font-size:10px;color:var(--tw);flex-basis:100%;}
+.cob-hint{font-size:10px;color:var(--tw);margin-top:4px;line-height:1.4;}
+.lemb-cob{display:inline-block;font-size:9.5px;font-weight:600;line-height:1.3;padding:2px 7px;margin-top:3px;margin-right:3px;border-radius:10px;border:1px solid #c9a227;color:#e0c060;background:rgba(201,162,39,.12);white-space:nowrap;}
+.lemb-cob.urg{border-color:#e89090;color:#e89090;background:rgba(232,144,144,.12);}
 .parc-row{display:grid;grid-template-columns:28px 1fr 1fr auto;gap:8px;align-items:center;background:var(--fp);border:1px solid var(--bd);border-radius:6px;padding:8px 10px;margin-bottom:6px;}
 .parc-n{font-size:10px;color:var(--tw);text-align:center;}
 .parc-d{background:transparent;border:none;color:var(--tp);font-family:'DM Sans',sans-serif;font-size:12px;outline:none;width:100%;}
@@ -643,13 +650,19 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
   <div class="alertas-wrap" id="alertas-wrap"></div>
   <div class="toolbar">
     <div class="tb-l">
-      <div class="sw"><span class="sw-ic">🔍</span><input type="text" id="busca" placeholder="Buscar cliente ou processo..." oninput="renderTabela()"></div>
+      <div class="sw"><span class="sw-ic">🔍</span><input type="text" id="busca" placeholder="Buscar cliente, processo ou observação..." oninput="renderTabela()"></div>
       <select class="sel" id="fSt" onchange="renderTabela()">
         <option value="">Todos os status</option>
         <option value="Protocolado">Protocolado</option>
         <option value="Ainda não protocolado">Ainda não protocolado</option>
       </select>
       <select class="sel" id="fTp" onchange="renderTabela()"><option value="">Todos os tipos</option></select>
+      <select class="sel" id="fCob" onchange="renderTabela()" title="Lembretes de cobrança">
+        <option value="">Todas as cobranças</option>
+        <option value="qualquer">🔔 Com lembrete de cobrança</option>
+        <option value="final">Cobrar ao final da ação</option>
+        <option value="liminar">Cobrar na liminar</option>
+      </select>
     </div>
     <div style="display:flex;gap:8px;">
       <button class="btn-o" onclick="exportCSV()">⬇ CSV</button>
@@ -904,8 +917,13 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
           </select>
         </div>
         <div class="fg" id="pad-grp-nparc" style="display:none;"><label class="fl">Número de Parcelas</label>
-          <input type="number" class="fi" id="pad-hon-nparc" min="1" max="60" placeholder="Ex.: 3" oninput="gerarParcPAD()">
+          <input type="number" class="fi" id="pad-hon-nparc" min="1" max="200" placeholder="Ex.: 3 (até 200)" oninput="gerarParcPAD()">
         </div>
+      </div>
+      <div class="parc-auto" id="pad-grp-dt1" style="display:none;">
+        <div><label class="fl">1º Vencimento</label><input type="date" class="fi" id="pad-dt1"></div>
+        <button type="button" class="btn-o" onclick="preencherDatasMensais('pad')">📅 Preencher vencimentos mensais</button>
+        <div class="parc-auto-tx">Informe a data da 1ª parcela e o sistema preenche as demais mês a mês.</div>
       </div>
       <div id="pad-parc-lista" class="parc-box"></div>
       <div class="sec">Situação Processual</div>
@@ -1846,7 +1864,7 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
     <div class="mo-panel" id="tab-1">
 
       <div class="sec">Taxa Administrativa</div>
-      <div class="chk-row"><input type="checkbox" id="ck-taxa" onchange="toggleTaxa()"><label for="ck-taxa">Taxa administrativa foi cobrada</label></div>
+      <div class="chk-row"><input type="checkbox" id="ck-taxa" onchange="toggleTaxa()"><label for="ck-taxa">Taxa administrativa cobrada ou a cobrar</label></div>
       <div id="grp-taxa" style="display:none;">
         <div class="gr gr3">
           <div class="fg"><label class="fl">Valor (R$)</label><input class="fi" id="f-taxa-val" placeholder="0,00" oninput="fmtMoeda(this);calcComissao()"></div>
@@ -1863,16 +1881,29 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
             </select>
           </div>
         </div>
+        <div class="fg" style="margin-bottom:10px;"><label class="fl">Momento da Cobrança</label>
+          <select class="fi" id="f-taxa-cob">
+            <option value="">Cobrança normal (conforme modalidade e vencimentos)</option>
+            <option value="final">Será cobrada ao final da ação</option>
+            <option value="liminar">Será cobrada quando concedida a liminar</option>
+          </select>
+          <div class="cob-hint">Ao marcar uma das condições, um lembrete aparece ao lado do nome do cliente até a taxa ser marcada como paga.</div>
+        </div>
         <div id="grp-taxa-parc" style="display:none;">
           <div class="fg" style="margin-bottom:10px;"><label class="fl">Número de Parcelas</label>
-            <input type="number" class="fi" id="f-taxa-np" min="1" max="60" placeholder="Ex.: 3" oninput="gerarParc('taxa')">
+            <input type="number" class="fi" id="f-taxa-np" min="1" max="200" placeholder="Ex.: 3 (até 200)" oninput="gerarParc('taxa')">
+          </div>
+          <div class="parc-auto">
+            <div><label class="fl">1º Vencimento</label><input type="date" class="fi" id="f-taxa-dt1"></div>
+            <button type="button" class="btn-o" onclick="preencherDatasMensais('taxa')">📅 Preencher vencimentos mensais</button>
+            <div class="parc-auto-tx">Informe a data da 1ª parcela e o sistema preenche as demais mês a mês (você ainda pode ajustar qualquer data).</div>
           </div>
           <div class="parc-box" id="taxa-parc"></div>
         </div>
       </div>
 
       <div class="sec">Honorários Iniciais</div>
-      <div class="chk-row"><input type="checkbox" id="ck-hon" onchange="toggleHon()"><label for="ck-hon">Honorários iniciais foram cobrados</label></div>
+      <div class="chk-row"><input type="checkbox" id="ck-hon" onchange="toggleHon()"><label for="ck-hon">Honorários iniciais cobrados ou a cobrar</label></div>
       <div id="grp-hon" style="display:none;">
         <div class="gr gr3">
           <div class="fg"><label class="fl">Valor (R$)</label><input class="fi" id="f-hon-val" placeholder="0,00" oninput="fmtMoeda(this);calcComissao()"></div>
@@ -1889,9 +1920,22 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
             </select>
           </div>
         </div>
+        <div class="fg" style="margin-bottom:10px;"><label class="fl">Momento da Cobrança</label>
+          <select class="fi" id="f-hon-cob">
+            <option value="">Cobrança normal (conforme modalidade e vencimentos)</option>
+            <option value="final">Serão cobrados ao final da ação</option>
+            <option value="liminar">Serão cobrados quando concedida a liminar</option>
+          </select>
+          <div class="cob-hint">Ao marcar uma das condições, um lembrete aparece ao lado do nome do cliente até os honorários serem marcados como pagos.</div>
+        </div>
         <div id="grp-hon-parc" style="display:none;">
           <div class="fg" style="margin-bottom:10px;"><label class="fl">Número de Parcelas</label>
-            <input type="number" class="fi" id="f-hon-np" min="1" max="60" placeholder="Ex.: 6" oninput="gerarParc('hon')">
+            <input type="number" class="fi" id="f-hon-np" min="1" max="200" placeholder="Ex.: 6 (até 200)" oninput="gerarParc('hon')">
+          </div>
+          <div class="parc-auto">
+            <div><label class="fl">1º Vencimento</label><input type="date" class="fi" id="f-hon-dt1"></div>
+            <button type="button" class="btn-o" onclick="preencherDatasMensais('hon')">📅 Preencher vencimentos mensais</button>
+            <div class="parc-auto-tx">Informe a data da 1ª parcela e o sistema preenche as demais mês a mês (você ainda pode ajustar qualquer data).</div>
           </div>
           <div class="parc-box" id="hon-parc"></div>
         </div>
@@ -2217,6 +2261,7 @@ function abrirModal(id) {
       setVal('f-taxa-val', c.taxa.valor || '');
       setVal('f-taxa-mod', c.taxa.mod || 'avista');
       setVal('f-taxa-sit', c.taxa.pago ? 'sim' : 'nao');
+      setVal('f-taxa-cob', c.taxa.cobranca || '');
       if (c.taxa.mod === 'parcelado') {
         toggleTaxaParc();
         setVal('f-taxa-np', c.taxa.parcelas ? c.taxa.parcelas.length : '');
@@ -2230,6 +2275,7 @@ function abrirModal(id) {
       setVal('f-hon-val', c.hon.valor || '');
       setVal('f-hon-mod', c.hon.mod || 'avista');
       setVal('f-hon-sit', c.hon.pago ? 'sim' : 'nao');
+      setVal('f-hon-cob', c.hon.cobranca || '');
       if (c.hon.mod === 'parcelado') {
         toggleHonParc();
         setVal('f-hon-np', c.hon.parcelas ? c.hon.parcelas.length : '');
@@ -2390,7 +2436,8 @@ function overlayClick(e) {
 function limparForm() {
   var ids = ['f-nome','f-data','f-tipo','f-status','f-numproc','f-fase','f-valor','f-obs',
              'f-email','f-whats','f-cpf','f-orgao','f-pagamento',
-             'f-taxa-val','f-taxa-np','f-hon-val','f-hon-np'];
+             'f-taxa-val','f-taxa-np','f-hon-val','f-hon-np',
+             'f-taxa-cob','f-hon-cob','f-taxa-dt1','f-hon-dt1'];
   ids.forEach(function(id){ setVal(id, ''); });
   document.getElementById('ck-taxa').checked = false;
   document.getElementById('ck-hon').checked = false;
@@ -2598,9 +2645,80 @@ function calcComissao() {
   atualizarComissaoValores('hon');
 }
 
+// ========== LEMBRETES DE COBRANÇA CONDICIONADA ==========
+var COB_TXT_CURTO = { final: '⏳ Cobrar ao final da ação', liminar: '⚖️ Cobrar na liminar' };
+var COB_TXT_LONGO = { final: '⏳ Será cobrado ao final da ação', liminar: '⚖️ Será cobrado quando concedida a liminar' };
+var FASES_FINAIS = ['sentença proferida','trânsito em julgado','fase de execução','cumprimento de sentença','arquivado','encerrado','acordo'];
+
+function cobrancaQuitada(campo) {
+  if (!campo) return true;
+  if (campo.pago) return true;
+  if (campo.mod === 'parcelado') {
+    var ps = campo.parcelas || [];
+    return ps.length > 0 && ps.every(function(p){ return p.pago; });
+  }
+  return false;
+}
+
+function faseFinal(c) {
+  var f = (c.fase || '').toLowerCase();
+  return !!f && FASES_FINAIS.some(function(x){ return f.indexOf(x) !== -1; });
+}
+
+function lembretesCobranca(c) {
+  var res = [];
+  [['taxa','Taxa adm.'],['hon','Honorários iniciais']].forEach(function(par) {
+    var campo = c[par[0]];
+    if (!campo || !campo.cobranca || cobrancaQuitada(campo)) return;
+    res.push({ tp: par[0], nat: par[1], cond: campo.cobranca, valor: campo.valor || '',
+               urgente: campo.cobranca === 'final' && faseFinal(c) });
+  });
+  return res;
+}
+
+function lembretesCobrancaHtml(c) {
+  var l = lembretesCobranca(c);
+  if (!l.length) return '';
+  return '<div style="margin-top:2px;">' + l.map(function(x) {
+    var txt = (x.urgente ? '' : (x.cond === 'final' ? '⏳ ' : '⚖️ ')) + 'Cobrar ' + (x.tp === 'taxa' ? 'taxa' : 'honorários') +
+              (x.cond === 'final' ? ' ao final da ação' : ' na liminar');
+    var verbo = x.tp === 'taxa' ? ' será cobrada' : ' serão cobrados';
+    var tit = x.nat + (x.valor ? ' de R$ ' + x.valor : '') + verbo + (x.cond === 'final' ? ' ao final da ação' : ' quando concedida a liminar') +
+              (x.urgente ? '. A fase processual indica que a ação chegou ao final: cobrar agora.' : '');
+    return '<span class="lemb-cob'+(x.urgente?' urg':'')+'" title="'+esc(tit)+'">'+(x.urgente?'🔔 ':'')+txt+'</span>';
+  }).join('') + '</div>';
+}
+
 // ========== PARCELAS ==========
+var MAX_PARCELAS = 200;
+
+function addMesesISO(iso, meses) {
+  var p = (iso || '').split('-');
+  if (p.length !== 3) return '';
+  var a = parseInt(p[0],10), m = parseInt(p[1],10) - 1 + meses, d = parseInt(p[2],10);
+  a += Math.floor(m / 12); m = ((m % 12) + 12) % 12;
+  var ultimo = new Date(a, m + 1, 0).getDate();
+  var dd = Math.min(d, ultimo);
+  return a + '-' + String(m + 1).padStart(2,'0') + '-' + String(dd).padStart(2,'0');
+}
+
+function preencherDatasMensais(tipo) {
+  var dt1 = getVal(tipo === 'pad' ? 'pad-dt1' : 'f-'+tipo+'-dt1');
+  if (!dt1) { toast('Informe a data do 1º vencimento', true); return; }
+  var i = 0, n = 0;
+  while (true) {
+    var el = document.getElementById(tipo+'-d-'+i);
+    if (!el) break;
+    el.value = addMesesISO(dt1, i);
+    i++; n++;
+  }
+  if (!n) { toast('Informe primeiro o número de parcelas', true); return; }
+  toast('✓ ' + n + ' vencimento(s) preenchido(s)');
+}
+
 function gerarParc(tipo) {
   var n = parseInt(document.getElementById('f-'+tipo+'-np').value) || 0;
+  if (n > MAX_PARCELAS) { n = MAX_PARCELAS; document.getElementById('f-'+tipo+'-np').value = MAX_PARCELAS; toast('Limite máximo: '+MAX_PARCELAS+' parcelas', true); }
   var valTotal = parseMoeda(document.getElementById('f-'+tipo+'-val').value);
   var vUnit = n > 0 ? valTotal / n : 0;
   var box = document.getElementById(tipo+'-parc');
@@ -2678,6 +2796,7 @@ function salvar() {
       valor: getVal('f-taxa-val'),
       mod: tMod,
       pago: getVal('f-taxa-sit') === 'sim',
+      cobranca: getVal('f-taxa-cob'),
       parcelas: tMod === 'parcelado' ? coletarParc('taxa') : []
     };
   }
@@ -2689,6 +2808,7 @@ function salvar() {
       valor: getVal('f-hon-val'),
       mod: hMod,
       pago: getVal('f-hon-sit') === 'sim',
+      cobranca: getVal('f-hon-cob'),
       parcelas: hMod === 'parcelado' ? coletarParc('hon') : []
     };
   }
@@ -2761,12 +2881,19 @@ function renderTabela() {
   var busca = (document.getElementById('busca').value || '').toLowerCase();
   var fSt = document.getElementById('fSt').value;
   var fTp = document.getElementById('fTp').value;
+  var fCobEl = document.getElementById('fCob');
+  var fCob = fCobEl ? fCobEl.value : '';
 
   var lista = DB.filter(function(c) {
-    var okB = !busca || (c.nome||'').toLowerCase().includes(busca) || (c.tipo||'').toLowerCase().includes(busca) || (c.numproc||'').toLowerCase().includes(busca);
+    var okB = !busca || (c.nome||'').toLowerCase().includes(busca) || (c.tipo||'').toLowerCase().includes(busca) || (c.numproc||'').toLowerCase().includes(busca) || (c.obs||'').toLowerCase().includes(busca);
     var okS = !fSt || c.status === fSt;
     var okT = !fTp || c.tipo === fTp;
-    return okB && okS && okT;
+    var okC = true;
+    if (fCob) {
+      var lembs = lembretesCobranca(c);
+      okC = fCob === 'qualquer' ? lembs.length > 0 : lembs.some(function(l){ return l.cond === fCob; });
+    }
+    return okB && okS && okT && okC;
   });
 
   lista.sort(function(a, b) {
@@ -2807,6 +2934,7 @@ function renderTabela() {
         var tTotal = c.taxa.mod === 'parcelado' ? (c.taxa.parcelas||[]).length : null;
         taxaHtml = '<div style="font-size:11px;">R$ '+(c.taxa.valor||'0')+'</div>' +
           '<span class="bgp '+(c.taxa.pago?'ok':'no')+'">'+(c.taxa.pago?'Paga':'Pendente')+'</span>' +
+          (c.taxa.cobranca && !cobrancaQuitada(c.taxa) ? '<div style="font-size:10px;color:#e0c060;margin-top:1px;">'+COB_TXT_CURTO[c.taxa.cobranca]+'</div>' : '') +
           (tTotal ? '<div style="font-size:10px;color:var(--tw);margin-top:1px;">'+tPagas+'/'+tTotal+' pagas</div>' : '');
       }
 
@@ -2816,6 +2944,7 @@ function renderTabela() {
         var hTotal = c.hon.mod === 'parcelado' ? (c.hon.parcelas||[]).length : null;
         honHtml = '<div style="font-size:11px;">R$ '+(c.hon.valor||'0')+'</div>' +
           '<span class="bgp '+(c.hon.pago?'ok':'no')+'">'+(c.hon.pago?'Pago':'Pendente')+'</span>' +
+          (c.hon.cobranca && !cobrancaQuitada(c.hon) ? '<div style="font-size:10px;color:#e0c060;margin-top:1px;">'+COB_TXT_CURTO[c.hon.cobranca]+'</div>' : '') +
           (hTotal ? '<div style="font-size:10px;color:var(--tw);margin-top:1px;">'+hPagas+'/'+hTotal+' pagas</div>' : '');
       }
 
@@ -2856,6 +2985,7 @@ function renderTabela() {
           (c.socioNome ? '<span class="sub" style="color:var(--do)">🏛️ Trazido pelo sócio '+esc(c.socioNome)+'</span>' : '') +
           (c.socioIndicacaoNome ? '<span class="sub" style="color:var(--rc)">📣 Indicado por '+esc(c.socioIndicacaoNome)+'</span>' : '') +
           (qtdProc > 1 ? '<span class="sub" style="color:var(--do)">'+qtdProc+' processos</span>' : '') +
+          lembretesCobrancaHtml(c) +
           alertaHtml +
         '</td>' +
         '<td style="font-size:11px;color:var(--tw);white-space:nowrap">'+fmtData(c.data)+'</td>' +
@@ -2915,8 +3045,8 @@ function abrirDetalhe(id) {
         '<div class="pc-it"><div class="lbl">Valor</div><div class="val">R$ '+(p.valor||'0,00')+'</div></div>' +
         (p.numproc?'<div class="pc-it"><div class="lbl">Nº Processo</div><div class="val">'+esc(p.numproc)+'</div></div>':'') +
         (p.fase?'<div class="pc-it"><div class="lbl">Fase</div><div class="val">'+esc(p.fase)+'</div></div>':'') +
-        (p.taxa?'<div class="pc-it"><div class="lbl">Taxa Adm.</div><div class="val">R$ '+esc(p.taxa.valor||'0')+' — '+(p.taxa.pago?'<span style="color:#7ec492">Paga</span>':'<span style="color:var(--ch)">Pendente</span>')+'</div></div>':'') +
-        (p.hon?'<div class="pc-it"><div class="lbl">Honorários</div><div class="val">R$ '+esc(p.hon.valor||'0')+' — '+(p.hon.pago?'<span style="color:#7ec492">Pago</span>':'<span style="color:var(--ch)">Pendente</span>')+'</div></div>':'') +
+        (p.taxa?'<div class="pc-it"><div class="lbl">Taxa Adm.</div><div class="val">R$ '+esc(p.taxa.valor||'0')+' — '+(p.taxa.pago?'<span style="color:#7ec492">Paga</span>':'<span style="color:var(--ch)">Pendente</span>')+(p.taxa.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.taxa.cobranca]+'</div>':'')+'</div></div>':'') +
+        (p.hon?'<div class="pc-it"><div class="lbl">Honorários</div><div class="val">R$ '+esc(p.hon.valor||'0')+' — '+(p.hon.pago?'<span style="color:#7ec492">Pago</span>':'<span style="color:var(--ch)">Pendente</span>')+(p.hon.cobranca?'<div style="color:#e0c060;font-size:10px;margin-top:2px;">'+COB_TXT_LONGO[p.hon.cobranca]+'</div>':'')+'</div></div>':'') +
         (p.obs?'<div class="pc-it" style="grid-column:1/-1"><div class="lbl">Obs.</div><div class="val">'+esc(p.obs)+'</div></div>':'') +
       '</div></div>';
   });
@@ -2990,11 +3120,32 @@ function renderAlertasBanner() {
   }).join('');
 }
 
+function htmlCobrancasCondicionadas() {
+  var itens = [];
+  DB.forEach(function(c) {
+    lembretesCobranca(c).forEach(function(l) { l.c = c; itens.push(l); });
+  });
+  if (!itens.length) return '';
+  itens.sort(function(a,b){ return (b.urgente?1:0)-(a.urgente?1:0) || (a.c.nome||'').localeCompare(b.c.nome||''); });
+  return '<div class="sec" style="margin-top:18px;">🔔 Cobranças condicionadas ('+itens.length+')</div>' +
+    '<div style="font-size:11px;color:var(--tw);margin-bottom:10px;">Taxas e honorários que serão cobrados ao final da ação ou quando concedida a liminar. O lembrete some quando o valor é marcado como pago.</div>' +
+    itens.map(function(l) {
+      var cond = l.cond === 'final' ? 'Cobrar ao final da ação' : 'Cobrar quando concedida a liminar';
+      return '<div class="alrt '+(l.urgente?'':'am')+'">' +
+        '<span style="font-size:16px">'+(l.urgente?'🔔':(l.cond==='final'?'⏳':'⚖️'))+'</span>' +
+        '<div><strong>'+esc(l.c.nome)+' — '+l.nat+(l.valor?' (R$ '+esc(l.valor)+')':'')+'</strong>' +
+        '<span>'+cond+(l.c.numproc?' — Proc. '+esc(l.c.numproc):'')+(l.c.fase?' — Fase: '+esc(l.c.fase):'')+
+        (l.urgente?' — <b>a fase indica fim da ação: cobrar agora</b>':'')+
+        ' — <a href="javascript:void(0)" onclick="abrirModal(\''+l.c.id+'\')" style="color:var(--ch)">editar</a></span></div></div>';
+    }).join('');
+}
+
 function renderAlertasFull() {
   var alertas = coletarAlertas(14);
   var cont = document.getElementById('alertas-full');
+  var cond = htmlCobrancasCondicionadas();
   if (!alertas.length) {
-    cont.innerHTML = '<div class="vazio"><div class="vazio-ic">✅</div><div class="vazio-t">Nenhum alerta no momento</div><div class="vazio-s">Todas as parcelas estão em dia</div></div>';
+    cont.innerHTML = '<div class="vazio"><div class="vazio-ic">✅</div><div class="vazio-t">Nenhum alerta de parcela no momento</div><div class="vazio-s">Todas as parcelas estão em dia</div></div>' + cond;
     return;
   }
   cont.innerHTML = '<div style="font-size:11px;color:var(--tw);margin-bottom:14px;">'+alertas.length+' alerta(s) nos próximos 14 dias</div>' +
@@ -3003,7 +3154,7 @@ function renderAlertasFull() {
         '<span style="font-size:16px">'+(a.diff<0?'🚨':'⚠️')+'</span>' +
         '<div><strong>'+esc(a.nome)+' — '+a.nat+' '+a.idx+'ª parcela</strong>' +
         '<span>'+(a.diff<0?'VENCIDA há '+Math.abs(a.diff)+'d':a.diff===0?'Vence HOJE':'Vence em '+a.diff+'d')+' — '+fmtData(a.data)+' — <a href="javascript:void(0)" onclick="abrirModal(\''+a.cid+'\')" style="color:var(--ch)">editar</a></span></div></div>';
-    }).join('');
+    }).join('') + cond;
 }
 
 function coletarAlertas(dias) {
@@ -3100,12 +3251,12 @@ function sortBy(col) {
 // ========== EXPORTAR ==========
 function exportCSV() {
   if (!DB.length) { toast('Nenhum dado para exportar', true); return; }
-  var h = ['Nome','Data','Tipo','Status','Nº Processo','Fase','Valor','Honorários','Taxa Valor','Taxa Pago','Hon. Valor','Hon. Pago','E-mail','WhatsApp','Órgão','Obs'];
+  var h = ['Nome','Data','Tipo','Status','Nº Processo','Fase','Valor','Honorários','Taxa Valor','Taxa Pago','Taxa Cobrança','Hon. Valor','Hon. Pago','Hon. Cobrança','E-mail','WhatsApp','Órgão','Obs'];
   var rows = DB.map(function(c){ return [
     c.nome,fmtData(c.data),c.tipo,c.status,c.numproc||'',c.fase||'',
     c.valor,c.pagamento||'',
-    c.taxa?c.taxa.valor:'', c.taxa?(c.taxa.pago?'Sim':'Não'):'',
-    c.hon?c.hon.valor:'', c.hon?(c.hon.pago?'Sim':'Não'):'',
+    c.taxa?c.taxa.valor:'', c.taxa?(c.taxa.pago?'Sim':'Não'):'', c.taxa&&c.taxa.cobranca?COB_TXT_LONGO[c.taxa.cobranca].replace(/^\S+\s/,''):'',
+    c.hon?c.hon.valor:'', c.hon?(c.hon.pago?'Sim':'Não'):'', c.hon&&c.hon.cobranca?COB_TXT_LONGO[c.hon.cobranca].replace(/^\S+\s/,''):'',
     c.email||'',c.whats||'',c.orgao||'',c.obs||''
   ]; });
   var csv = [h].concat(rows).map(function(r){ return r.map(function(v){ return '"'+(v||'').toString().replace(/"/g,'""')+'"'; }).join(','); }).join('\n');
@@ -5084,11 +5235,13 @@ function abrirModalPAD(id) {
 function togglePADparc() {
   var v = getVal('pad-hon-mod')==='parcelado';
   document.getElementById('pad-grp-nparc').style.display = v?'block':'none';
+  var gDt1 = document.getElementById('pad-grp-dt1'); if (gDt1) gDt1.style.display = v?'flex':'none';
   if (!v) document.getElementById('pad-parc-lista').innerHTML='';
 }
 
 function gerarParcPAD() {
   var n = parseInt(getVal('pad-hon-nparc'))||0;
+  if (n > MAX_PARCELAS) { n = MAX_PARCELAS; setVal('pad-hon-nparc', MAX_PARCELAS); toast('Limite máximo: '+MAX_PARCELAS+' parcelas', true); }
   var vTot = parseMoeda(getVal('pad-hon-val'));
   var vU = n>0 ? vTot/n : 0;
   var box = document.getElementById('pad-parc-lista');
