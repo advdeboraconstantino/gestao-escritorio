@@ -433,6 +433,17 @@ tbody tr:last-child{border-bottom:none;}
 td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
 .td-nm{font-weight:600;color:var(--tp);min-width:140px;}
 .td-nm .sub{display:block;font-size:10px;color:var(--tw);font-weight:400;margin-top:1px;}
+.tr-conf td{background:rgba(58,128,214,.20)!important;}
+.tr-conf td:first-child{box-shadow:inset 5px 0 0 #4FA3FF;}
+.tr-nloc td{background:rgba(192,80,74,.20)!important;}
+.tr-nloc td:first-child{box-shadow:inset 5px 0 0 #E0645D;}
+.selo-conf{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:#4FA3FF;color:#0b1a2b;}
+.selo-nloc{display:inline-block;margin-top:4px;padding:2px 8px;border-radius:10px;font-size:10px;font-weight:700;background:#E0645D;color:#fff;}
+.conf-bts{display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;}
+.conf-bts button{font-size:10.5px;padding:4px 9px;border-radius:6px;border:1px solid #4FA3FF;background:transparent;color:#cfe4ff;cursor:pointer;}
+.conf-bts button:hover{background:#4FA3FF;color:#0b1a2b;}
+.conf-aviso{display:none;margin:0 0 14px;padding:11px 16px;border-radius:8px;background:rgba(58,128,214,.20);border:1px solid #4FA3FF;color:#e4f0ff;font-size:13px;align-items:center;gap:12px;flex-wrap:wrap;}
+.conf-aviso button{font-size:12px;padding:6px 14px;border-radius:6px;border:0;background:#4FA3FF;color:#0b1a2b;font-weight:700;cursor:pointer;}
 .bgt{display:inline-block;padding:3px 9px;border-radius:20px;font-size:10px;background:rgba(63,103,73,.2);color:#8bc99a;border:1px solid rgba(86,120,90,.28);white-space:nowrap;max-width:190px;overflow:hidden;text-overflow:ellipsis;}
 .bgs{display:inline-flex;align-items:center;gap:5px;padding:4px 10px;border-radius:20px;font-size:10px;font-weight:600;}
 .bgs::before{content:'';width:5px;height:5px;border-radius:50%;flex-shrink:0;}
@@ -667,6 +678,7 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
     <div class="card"><div class="card-l">A Receber</div><div class="card-v" id="c-rec" style="color:#7ec492">R$ 0</div><div class="card-s">Parcelas em aberto</div></div>
   </div>
   <div class="alertas-wrap" id="alertas-wrap"></div>
+  <div class="conf-aviso" id="conf-aviso"></div>
   <div class="toolbar">
     <div class="tb-l">
       <div class="sw"><span class="sw-ic">🔍</span><input type="text" id="busca" placeholder="Buscar cliente, processo ou observação..." oninput="renderTabela()"></div>
@@ -681,6 +693,12 @@ td{padding:11px 13px;vertical-align:middle;font-size:12px;color:var(--ts);}
         <option value="qualquer">🔔 Com lembrete de cobrança</option>
         <option value="final">Cobrar ao final da ação</option>
         <option value="liminar">Cobrar na liminar</option>
+      </select>
+      <select class="sel" id="fConf" onchange="renderTabela()" title="Conferência dos processos incluídos pelo e-mail">
+        <option value="">Conferência: todos</option>
+        <option value="conferir">🔵 A conferir</option>
+        <option value="nloc">🔴 Não localizados</option>
+        <option value="existe">✔ Conferidos</option>
       </select>
     </div>
     <div style="display:flex;gap:8px;">
@@ -3091,6 +3109,8 @@ function salvar() {
   var vinculoIndicacaoSI = window._pendingIndicacaoSIVinculo;
 
   if (editId !== null) {
+    var orig = DB.find(function(x){ return x.id === editId; });
+    obj = Object.assign({}, orig || {}, obj);
     obj.id = editId;
     window._fbSave(obj);
     toast('✓ Cliente atualizado');
@@ -3124,6 +3144,45 @@ function salvar() {
   fecharModal();
 }
 
+// ========== CONFERÊNCIA DOS PROCESSOS INCLUÍDOS PELO E-MAIL ==========
+function sitConf(c) {
+  if (c.conferir) return 'conferir';
+  if (c.conferidoResultado === 'nao_localizado') return 'nloc';
+  if (c.conferidoResultado === 'existe') return 'existe';
+  return '';
+}
+function temPrazoConf(c) {
+  var n = (c.numproc||'').replace(/\D/g,'');
+  return n.length === 20 && (window.PRAZOS||[]).some(function(p){ return (JSON.stringify([p.proc,p.processo,p.numproc])||'').replace(/\D/g,'').indexOf(n) >= 0; });
+}
+function confHtml(c, sit) {
+  if (!sit) return '';
+  var b = function(r, t) { return '<button onclick="marcarConf(\''+c.id+'\',\''+r+'\')">'+t+'</button>'; };
+  var quando = c.conferidoEm ? ' em '+fmtData(c.conferidoEm) : '';
+  if (sit === 'conferir') return '<div><span class="selo-conf">🔎 A CONFERIR</span></div>' +
+    (c.obs ? '<div style="font-size:10.5px;color:#cfe4ff;margin-top:4px;min-width:240px;max-width:330px;white-space:normal;line-height:1.4;font-weight:400;">'+esc(c.obs.replace('Incluído pela conferência do e-mail. ',''))+'</div>' : '') +
+    (temPrazoConf(c) ? '<div style="font-size:10.5px;color:#8bd8a0;margin-top:4px;">✔ Já há prazo lançado para este número</div>' : '') +
+    '<div class="conf-bts">'+b('existe','✔ Processo existe')+b('nao_localizado','✖ Não localizado')+'</div>';
+  if (sit === 'nloc') return '<div><span class="selo-nloc">NÃO LOCALIZADO'+quando+'</span></div><div class="conf-bts">'+b('voltar','↩ Voltar para conferir')+'</div>';
+  return '<div style="font-size:10px;color:#7ec492;margin-top:3px;">✔ Conferido'+quando+' <a style="color:var(--tw);cursor:pointer;text-decoration:underline;" onclick="marcarConf(\''+c.id+'\',\'voltar\')">desfazer</a></div>';
+}
+function marcarConf(id, r) {
+  var c = DB.find(function(x){ return x.id === id; });
+  if (!c) return;
+  var d = new Date(), h = d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+  var campos = r === 'voltar' ? { conferir: true, conferidoResultado: '', conferidoEm: '' } : { conferir: false, conferidoResultado: r, conferidoEm: h };
+  window._fbMergeDoc('clientes', id, campos);
+  toast(r === 'existe' ? '✓ Conferido: processo existe' : r === 'voltar' ? 'Voltou para a lista a conferir' : 'Marcado como não localizado. O cadastro foi mantido');
+}
+function verConf() { document.getElementById('fConf').value = 'conferir'; renderTabela(); }
+function renderAvisoConf() {
+  var el = document.getElementById('conf-aviso'); if (!el) return;
+  var n = DB.filter(function(c){ return sitConf(c) === 'conferir'; }).length;
+  var x = DB.filter(function(c){ return sitConf(c) === 'nloc'; }).length;
+  el.style.display = n ? 'flex' : 'none';
+  el.innerHTML = '<span>🔎 <strong>'+n+' processo'+(n!==1?'s':'')+' a conferir</strong>, incluído'+(n!==1?'s':'')+' a partir do e-mail e marcado'+(n!==1?'s':'')+' em azul.'+(x?' Não localizados: '+x+'.':'')+'</span><button onclick="verConf()">Ver só os que faltam conferir</button>';
+}
+
 // ========== RENDER TABELA ==========
 function renderTabela() {
   var busca = (document.getElementById('busca').value || '').toLowerCase();
@@ -3131,6 +3190,8 @@ function renderTabela() {
   var fTp = document.getElementById('fTp').value;
   var fCobEl = document.getElementById('fCob');
   var fCob = fCobEl ? fCobEl.value : '';
+  var fConfEl = document.getElementById('fConf');
+  var fConf = fConfEl ? fConfEl.value : '';
 
   var lista = DB.filter(function(c) {
     var okB = !busca || (c.nome||'').toLowerCase().includes(busca) || (c.tipo||'').toLowerCase().includes(busca) || (c.numproc||'').toLowerCase().includes(busca) || (c.obs||'').toLowerCase().includes(busca);
@@ -3141,7 +3202,8 @@ function renderTabela() {
       var lembs = lembretesCobranca(c);
       okC = fCob === 'qualquer' ? lembs.length > 0 : lembs.some(function(l){ return l.cond === fCob; });
     }
-    return okB && okS && okT && okC;
+    var okF = !fConf || sitConf(c) === fConf;
+    return okB && okS && okT && okC && okF;
   });
 
   lista.sort(function(a, b) {
@@ -3229,7 +3291,8 @@ function renderTabela() {
         }).join('');
       }
 
-      html += '<tr>' +
+      var sit = sitConf(c);
+      html += '<tr'+(sit==='conferir'?' class="tr-conf"':sit==='nloc'?' class="tr-nloc"':'')+'>' +
         '<td class="td-nm">' +
           '<span style="cursor:pointer;text-decoration:underline dotted;color:var(--ch)" onclick="abrirDetalhe(\''+c.id+'\')">'+esc(c.nome)+'</span>' +
           (c.orgao ? '<span class="sub">'+esc(c.orgao)+'</span>' : '') +
@@ -3239,6 +3302,7 @@ function renderTabela() {
           (qtdProc > 1 ? '<span class="sub" style="color:var(--do)">'+qtdProc+' processos</span>' : '') +
           lembretesCobrancaHtml(c) +
           alertaHtml +
+          confHtml(c, sit) +
         '</td>' +
         '<td style="font-size:11px;color:var(--tw);white-space:nowrap">'+fmtData(c.data)+'</td>' +
         '<td><span class="bgt" title="'+esc(c.tipo||'')+'">'+esc(c.tipo||'')+'</span></td>' +
@@ -3266,6 +3330,7 @@ function renderTabela() {
   atualizarStats();
   atualizarFiltroTipo();
   renderAlertasBanner();
+  renderAvisoConf();
 }
 
 // ========== DETALHE CLIENTE ==========
